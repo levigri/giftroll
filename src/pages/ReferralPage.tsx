@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, Share2, Star, UserPlus, Users } from 'lucide-react'
 import type { ReferralStats } from '../api/types'
-import { getReferralStats } from '../api/client'
+import { getReferralStats, prepareTelegramShare } from '../api/client'
 import { tapFeedback } from '../telegram'
 
 /** Страница «Друзья» обновляется нечасто: начисления приходят от чужих трат. */
@@ -13,6 +13,7 @@ type ToastTone = 'ok' | 'error'
 
 interface TelegramWebAppBridge {
   openTelegramLink?: (url: string) => void
+  shareMessage?: (preparedMessageId: string, callback?: (sent: boolean) => void) => void
 }
 
 function telegramWebApp(): TelegramWebAppBridge | undefined {
@@ -85,6 +86,8 @@ export default function ReferralPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; tone: ToastTone } | null>(null)
+  const [preparedMessageId, setPreparedMessageId] = useState<string | null>(null)
+  const [sharePreparing, setSharePreparing] = useState(true)
 
   useEffect(() => {
     if (!botUsername) {
@@ -126,6 +129,25 @@ export default function ReferralPage() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+
+    void prepareTelegramShare()
+      .then(({ preparedMessageId: id }) => {
+        if (!cancelled) setPreparedMessageId(id)
+      })
+      .catch((err: unknown) => {
+        console.warn('[Referral] Could not prepare referral share message', err)
+      })
+      .finally(() => {
+        if (!cancelled) setSharePreparing(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const showToast = (text: string, tone: ToastTone = 'ok') => {
     setToast({ text, tone })
     setTimeout(() => {
@@ -149,14 +171,9 @@ export default function ReferralPage() {
     }
   }
 
-  const handleShare = () => {
-    if (!link) {
-      return
-    }
-    tapFeedback('medium')
-
+  const handleShareFallback = () => {
     const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(
-      SHARE_TEXT,
+      `${SHARE_TEXT}\n🎁 Открой бота по моей ссылке: ${link}`,
     )}`
     const webApp = telegramWebApp()
 
@@ -166,6 +183,33 @@ export default function ReferralPage() {
     }
 
     window.open(shareUrl, '_blank', 'noopener')
+  }
+
+  const handleShare = () => {
+    if (!link) {
+      return
+    }
+    tapFeedback('medium')
+
+    const webApp = telegramWebApp()
+
+    if (preparedMessageId && webApp?.shareMessage) {
+      try {
+        webApp.shareMessage(preparedMessageId, (sent) => {
+          if (sent) {
+            showToast('Приглашение отправлено')
+          } else {
+            handleShareFallback()
+          }
+        })
+      } catch (err: unknown) {
+        console.warn('[Referral] Telegram shareMessage failed', err)
+        handleShareFallback()
+      }
+      return
+    }
+
+    handleShareFallback()
   }
 
   return (
@@ -215,10 +259,10 @@ export default function ReferralPage() {
             type="button"
             className="ghost-btn flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm"
             onClick={handleShare}
-            disabled={!link}
+            disabled={!link || sharePreparing}
           >
             <Share2 size={15} className="text-[#c084fc]" />
-            Поделиться
+            {sharePreparing ? 'Готовим…' : 'Поделиться'}
           </button>
         </div>
       </div>

@@ -271,6 +271,7 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       if (!Number.isSafeInteger(userId)) {
         return reply.code(400).send({ ok: false, error: 'Invalid Telegram user ID' })
       }
+      const referralLink = `https://t.me/Giftrollgamebot?startapp=ref_${user.id.toString()}`
 
       try {
         const preparedMessage = await callTelegramApi<{
@@ -288,8 +289,8 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
             caption: 'Залетай в GiftRoll! Открывай кейсы и получай NFT!',
             reply_markup: {
               inline_keyboard: [[{
-                text: '🎁 Играть в GiftRoll',
-                url: 'https://t.me/Giftrollgamebot',
+                text: '🎮 Открыть бота',
+                url: referralLink,
               }]],
             },
           },
