@@ -10,8 +10,6 @@ import { currencyColorClass, formatCurrency, toCurrencyAmount } from '../utils/g
 
 export interface RouletteModalProps {
   caseItem: CaseItem
-  /** Текущий баланс — для блокировки кнопки, если звёзд не хватает. */
-  balance: number
   currency?: GameCurrency
   conversionFactor?: number
   isBetaMode?: boolean
@@ -62,7 +60,6 @@ function buildStrip(pool: Prize[], winner?: Prize): Prize[] {
  */
 export default function RouletteModal({
   caseItem,
-  balance,
   currency = 'STARS',
   conversionFactor = 1,
   isBetaMode = false,
@@ -86,7 +83,6 @@ export default function RouletteModal({
   const cellGap = CELL_GAPS[count]
   const availableCounts: OpenCount[] = caseItem.id === 'case-deposit-bonus' ? [1] : OPEN_COUNTS
   const totalPrice = caseItem.price * count
-  const notEnough = !isBetaMode && balance < totalPrice
   const spinning = phase === 'spinning'
 
   useEffect(
@@ -124,12 +120,6 @@ export default function RouletteModal({
 
   const handleOpen = async () => {
     if (spinning) {
-      return
-    }
-
-    if (notEnough) {
-      errorFeedback()
-      setError(`Недостаточно средств на ${currency === 'STARS' ? 'Stars' : currency === 'GRAMS' ? 'Gram' : 'Crypto'}-балансе`)
       return
     }
 
@@ -302,9 +292,7 @@ export default function RouletteModal({
                   className="gold-btn min-w-48 px-6 py-3.5 text-sm shadow-[0_0_28px_rgba(255,190,35,0.35)]"
                   onClick={() => void handleOpen()}
                 >
-                  {notEnough ? (
-                    'Недостаточно звёзд'
-                  ) : isBetaMode ? (
+                  {isBetaMode ? (
                     `Открыть за 0 ${currency === 'STARS' ? '⭐' : currency === 'GRAMS' ? 'Gram' : 'USD'} (Бета)`
                   ) : (
                     <span className="inline-flex items-center justify-center gap-1.5">
@@ -402,11 +390,8 @@ export default function RouletteModal({
                 type="button"
                 className="gold-btn flex w-full items-center justify-center gap-1.5 py-3.5 text-base"
                 onClick={() => void handleOpen()}
-                disabled={notEnough}
               >
-                {notEnough ? (
-                  'Недостаточно звёзд'
-                ) : isBetaMode ? (
+                {isBetaMode ? (
                   `Открыть за 0 ${currency === 'STARS' ? '⭐' : currency === 'GRAMS' ? 'Gram' : 'USD'} (Бета)`
                 ) : (
                   <>

@@ -325,6 +325,23 @@ function App() {
     }
   }, [])
 
+  // Оплата Crypto Pay открывается во внешнем чате. Обновляем все кошельки,
+  // когда игрок возвращается в Mini App, чтобы кейсы видели актуальный баланс.
+  useEffect(() => {
+    const refreshOnResume = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshMe()
+      }
+    }
+
+    window.addEventListener('focus', refreshOnResume)
+    document.addEventListener('visibilitychange', refreshOnResume)
+    return () => {
+      window.removeEventListener('focus', refreshOnResume)
+      document.removeEventListener('visibilitychange', refreshOnResume)
+    }
+  }, [refreshMe])
+
   // Прямые ссылки #/deposit и #/referral и аппаратная кнопка «назад».
   useEffect(() => {
     const sync = () => {
@@ -999,7 +1016,6 @@ function App() {
           caseItem={activeCase}
           currency={activeCaseCurrency}
           conversionFactor={currencyFactor(activeCaseCurrency, depositRates)}
-          balance={me?.[balanceField(activeCaseCurrency)] ?? 0}
           isBetaMode={me?.isBetaMode ?? false}
           onClose={() => void closeRoulette()}
           onOpen={(count) => openCaseBatch(activeCase, count, activeCaseCurrency)}
