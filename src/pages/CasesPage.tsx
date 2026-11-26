@@ -310,6 +310,7 @@ export default function CasesPage({
 
             {displayCases.map((caseItem) => {
               const isHot = caseItem.price === hottestPrice && hottestPrice > 0
+              const isNew = caseItem.id === 'case-neon'
               const bestPrize = getBestPrize(caseItem.prizes)
               const bestPrizeImg = bestPrize
                 ? prizeImage(bestPrize.name, bestPrize.emoji, bestPrize.type)
@@ -335,6 +336,11 @@ export default function CasesPage({
                     isHot ? 'border-[#FFD700]/40 shadow-[0_0_24px_rgba(255,215,0,0.12)]' : ''
                   }`}
                 >
+                  {isNew && (
+                    <span className="absolute left-2 top-2 z-10 rounded-full border border-sky-400/40 bg-sky-400/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-300 shadow-[0_0_14px_rgba(56,189,248,0.2)]">
+                      Новинка
+                    </span>
+                  )}
                   <div className="relative mt-1 flex h-24 w-24 items-center justify-center">
                     <img
                       src={bestPrizeImg}
