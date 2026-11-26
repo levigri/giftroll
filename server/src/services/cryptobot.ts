@@ -3,6 +3,7 @@ import { env } from '../config/env.js'
 import { prisma } from '../db/prisma.js'
 import {
   DepositError,
+  DEPOSIT_BONUS_PERCENT,
   grantDepositBonusTicket,
   MAX_DEPOSIT_STARS,
   MIN_DEPOSIT_STARS,
@@ -81,7 +82,7 @@ async function callCryptoPay<T>(method: string, body: Record<string, unknown>): 
 export async function createCryptoInvoice(
   userId: bigint,
   starsAmount: number,
-): Promise<{ invoiceLink: string; depositId: string }> {
+): Promise<{ invoiceLink: string; depositId: string; bonusPercent: number }> {
   if (
     !Number.isInteger(starsAmount) ||
     starsAmount < MIN_DEPOSIT_STARS ||
@@ -105,12 +106,13 @@ export async function createCryptoInvoice(
       currency: 'CRYPTO',
       payload,
       cryptoAmount: baseUsd,
+      bonusPercent: DEPOSIT_BONUS_PERCENT,
     },
   })
 
   try {
     // Базовая цена по курсу 100 ⭐ = $1.40 плюс комиссия шлюза 3%:
-    // 50 ⭐ → $0.70 → к оплате $0.721. Начисляются при этом ровно 50 ⭐.
+    // 50 ⭐ → $0.70 → к оплате $0.721. Crypto-баланс пополнится с бонусом +10%.
     const amount = finalUsd.toFixed(4).replace(/\.?0+$/, '')
 
     const result = await callCryptoPay<CryptoInvoiceResult>('createInvoice', {
@@ -125,7 +127,11 @@ export async function createCryptoInvoice(
       throw new DepositError('CRYPTO_PAY_ERROR', 'Crypto Bot не вернул ссылку на счёт', 502)
     }
 
-    return { invoiceLink: result.bot_invoice_url, depositId: deposit.id }
+    return {
+      invoiceLink: result.bot_invoice_url,
+      depositId: deposit.id,
+      bonusPercent: deposit.bonusPercent,
+    }
   } catch (err) {
     // Счёт не создался — депозит не должен остаться «висеть» pending.
     await prisma.deposit
@@ -168,7 +174,10 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
   if (!deposit || deposit.status !== 'pending' || deposit.currency !== 'CRYPTO') {
     return { ok: true }
   }
-  const creditedCrypto = deposit.cryptoAmount ?? getStarsBasePriceUsd(deposit.amount)
+  const baseCrypto = deposit.cryptoAmount ?? getStarsBasePriceUsd(deposit.amount)
+  const creditedCrypto =
+    Math.round(baseCrypto * (1 + deposit.bonusPercent / 100) * 1_000_000) / 1_000_000
+  const cryptoBonus = Math.round((creditedCrypto - baseCrypto) * 1_000_000) / 1_000_000
 
   const completedAt = new Date()
   const claimed = await prisma.$transaction(async (tx) => {
@@ -197,7 +206,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
         type: 'DEPOSIT',
         amount: creditedCrypto,
         currency: 'CRYPTO',
-        details: 'Пополнение Crypto Pay (USD)',
+        details: `Пополнение Crypto Pay (USD${cryptoBonus > 0 ? `, бонус +${deposit.bonusPercent}%` : ''})`,
       },
     })
     return true
@@ -206,7 +215,10 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
   if (!claimed) return { ok: true }
 
   // Уведомление в бота: крипто-депозит зачислен.
-  void notifyUser(deposit.userId, `✅ На Crypto-баланс зачислено $${creditedCrypto.toFixed(2)}!`)
+  void notifyUser(
+    deposit.userId,
+    `✅ На Crypto-баланс зачислено $${creditedCrypto.toFixed(2)}${cryptoBonus > 0 ? ` (бонус +$${cryptoBonus.toFixed(2)})` : ''}!`,
+  )
 
   return { ok: true }
 }

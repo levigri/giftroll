@@ -81,7 +81,7 @@ export const depositRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  // POST /api/deposit/grams/invoice — pending-депозит в Grams (+5% к ⭐)
+  // POST /api/deposit/grams/invoice — pending-депозит в Grams с бонусом +10% к Gram-балансу.
   fastify.post(
     '/api/deposit/grams/invoice',
     { preHandler: authenticateTelegram },

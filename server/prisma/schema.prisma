@@ -296,7 +296,7 @@ model Deposit {
   bonusPercent     Int       @default(0)
   txHash           String?   @unique
   gramsAmount      Float?
-  cryptoAmount     Float? // USD-equivalent credited to the Crypto balance
+  cryptoAmount     Float? // Base USD value; bonusPercent is added to the Crypto balance after payment
   lockUntil        DateTime? // Дата разблокировки средств (успешное пополнение + 21 день)
 
   @@index([userId])

@@ -14,9 +14,7 @@ import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
 /** Готовые суммы пополнения. */
 const AMOUNTS = [50, 100, 250, 500, 1000, 2500]
-const DEPOSIT_PROMO_END_AT = Date.parse('2026-11-15T16:39:34Z')
-const STARS_PROMO_BONUS_PERCENT = 10
-const GRAMS_PROMO_BONUS_PERCENT = 15
+const DEPOSIT_BONUS_PERCENT = 10
 /**
  * TON mainnet-адрес кошелька-получателя (дубль серверного TON_RECEIVER_ADDRESS).
  * Основной источник — поле receiverAddress из /api/deposit/grams/invoice,
@@ -158,12 +156,9 @@ function DepositPageContent({
   const safeBalance = typeof balance === 'number' && !Number.isNaN(balance) ? balance : 0
 
   const [tab, setTab] = useState<Tab>('stars')
-  const [starsBonusPercent, setStarsBonusPercent] = useState(() =>
-    Date.now() < DEPOSIT_PROMO_END_AT ? STARS_PROMO_BONUS_PERCENT : 0,
-  )
-  const [gramsBonusPercent, setGramsBonusPercent] = useState(() =>
-    Date.now() < DEPOSIT_PROMO_END_AT ? GRAMS_PROMO_BONUS_PERCENT : 5,
-  )
+  const starsBonusPercent = DEPOSIT_BONUS_PERCENT
+  const gramsBonusPercent = DEPOSIT_BONUS_PERCENT
+  const cryptoBonusPercent = DEPOSIT_BONUS_PERCENT
   const [amount, setAmount] = useState(100)
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
@@ -210,23 +205,12 @@ function DepositPageContent({
   /** Счёт CryptoBot: база 100 ⭐ = $1.40 плюс комиссия шлюза 3%. */
   const cryptoBaseUsd = (cryptoAmount / 100) * rates.starsUsd
   const cryptoFinalUsd = cryptoBaseUsd * 1.03
-
-  useEffect(() => {
-    const promoRemaining = DEPOSIT_PROMO_END_AT - Date.now()
-    if (promoRemaining <= 0) {
-      setStarsBonusPercent(0)
-      setGramsBonusPercent(5)
-      return
-    }
-    const timeoutId = window.setTimeout(() => {
-      setStarsBonusPercent(0)
-      setGramsBonusPercent(5)
-      setGramsQuote(null)
-      setInvoiceGramsAmount(null)
-      setQuoteFixedUntil(null)
-    }, promoRemaining)
-    return () => window.clearTimeout(timeoutId)
-  }, [])
+  const cryptoCreditedUsd =
+    Math.round(cryptoBaseUsd * (1 + cryptoBonusPercent / 100) * 1_000_000) / 1_000_000
+  const cryptoBonusUsd = Math.round((cryptoCreditedUsd - cryptoBaseUsd) * 1_000_000) / 1_000_000
+  const gramsCreditedAmount = gramsQuote
+    ? Math.round(gramsQuote.gramsAmount * (1 + gramsQuote.bonusPercent / 100) * 1_000_000) / 1_000_000
+    : null
 
   // Курсы берём у бэкенда (там CoinGecko без CORS-проблем) — один раз на открытие страницы.
   useEffect(() => {
@@ -558,7 +542,7 @@ function DepositPageContent({
           }`}
           onClick={() => setTab('crypto')}
         >
-          <span className="inline-flex items-center gap-1"><Coins size={13} /> Crypto</span>
+          <span className="inline-flex items-center gap-1"><Coins size={13} /> Crypto <span className="font-extrabold text-emerald-400">+{cryptoBonusPercent}%</span></span>
         </button>
       </div>
 
@@ -657,7 +641,7 @@ function DepositPageContent({
             <>
               <label className="glass-card flex flex-col gap-1.5 px-3.5 py-3">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">
-                  Сколько звёзд получить
+                  Сумма пополнения (эквивалент ⭐)
                 </span>
                 <input
                   className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-base font-bold text-white outline-none transition placeholder:text-gray-500 focus:border-[#48A9FF]/70"
@@ -690,7 +674,7 @@ function DepositPageContent({
                   </p>
                   {gramsQuote && (
                     <p className="m-0 text-center text-xs text-emerald-400">
-                      Зачислим: <strong>{gramsQuote.starsAmount} ⭐</strong> (включая +{gramsQuote.bonusPercent}% бонус)
+                      На Gram-баланс: <strong>{gramsCreditedAmount?.toFixed(3)} Gram</strong> (бонус +{gramsQuote.bonusPercent}%)
                     </p>
                   )}
                   {gramsQuote && quoteFixedUntil !== null && quoteFixedUntil > Date.now() && (
@@ -752,7 +736,7 @@ function DepositPageContent({
         <>
           <div className="flex items-center justify-between rounded-2xl border border-[#48A9FF]/25 bg-gradient-to-r from-[#48A9FF]/10 to-[#FF6572]/10 px-3.5 py-3">
             <div>
-              <div className="text-sm font-extrabold text-white">Оплата криптовалютой</div>
+              <div className="text-sm font-extrabold text-white">Оплата криптовалютой · бонус +{cryptoBonusPercent}%</div>
             </div>
             <span className="rounded-full border border-[#48A9FF]/30 bg-[#48A9FF]/10 px-2.5 py-1 text-xs font-extrabold text-[#A9D8FF]">
               USDT
@@ -786,7 +770,7 @@ function DepositPageContent({
 
           <label className="glass-card flex flex-col gap-1.5 px-3.5 py-3">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">
-              Сколько звёзд купить
+              Сумма пополнения (эквивалент ⭐)
             </span>
             <input
               className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-base font-bold text-white outline-none transition placeholder:text-gray-500 focus:border-[#48A9FF]/70"
@@ -805,10 +789,15 @@ function DepositPageContent({
           </label>
 
           {cryptoValid && (
-            <p className="m-0 rounded-xl border border-[#48A9FF]/20 bg-[#48A9FF]/[0.06] px-3 py-2 text-center text-[12px] leading-relaxed text-gray-300">
-              К оплате: <strong className="text-white">~${cryptoFinalUsd.toFixed(3)}</strong>{' '}
-              (базовая ${cryptoBaseUsd.toFixed(2)} + 3%)
-            </p>
+            <>
+              <p className="m-0 rounded-xl border border-[#48A9FF]/20 bg-[#48A9FF]/[0.06] px-3 py-2 text-center text-[12px] leading-relaxed text-gray-300">
+                К оплате: <strong className="text-white">~${cryptoFinalUsd.toFixed(3)}</strong>{' '}
+                (базовая ${cryptoBaseUsd.toFixed(2)} + комиссия 3%)
+              </p>
+              <p className="m-0 text-center text-xs font-semibold text-emerald-400">
+                На Crypto-баланс: ${cryptoCreditedUsd.toFixed(4)} (бонус +${cryptoBonusUsd.toFixed(4)})
+              </p>
+            </>
           )}
 
           <button

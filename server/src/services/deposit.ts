@@ -11,22 +11,8 @@ import { notifyUser } from './bot.js'
 export const MIN_DEPOSIT_STARS = 10
 export const MAX_DEPOSIT_STARS = 100_000
 export const DEPOSIT_LOCK_MS = 21 * 24 * 60 * 60 * 1000
-/** Акции пополнения автоматически возвращаются к базовым ставкам после этого момента (UTC). */
-const DEPOSIT_PROMO_END_AT = Date.parse('2026-11-15T16:39:34Z')
-const STARS_DEPOSIT_BONUS_PERCENT = 10
-const STARS_BASE_BONUS_PERCENT = 0
-const GRAMS_PROMO_BONUS_PERCENT = 15
-const GRAMS_BASE_BONUS_PERCENT = 5
-
-function getStarsDepositBonusPercent(createdAt: Date): number {
-  return createdAt.getTime() < DEPOSIT_PROMO_END_AT
-    ? STARS_DEPOSIT_BONUS_PERCENT
-    : STARS_BASE_BONUS_PERCENT
-}
-
-function getGramsDepositBonusPercent(now = Date.now()): number {
-  return now < DEPOSIT_PROMO_END_AT ? GRAMS_PROMO_BONUS_PERCENT : GRAMS_BASE_BONUS_PERCENT
-}
+/** Bonus credited in the same currency as each deposit. */
+export const DEPOSIT_BONUS_PERCENT = 10
 
 /** Депозит от этой суммы (в ⭐) выдаёт право на бонусный кейс. */
 export const FREE_CASE_DEPOSIT_STARS = 200
@@ -211,7 +197,7 @@ export async function createInvoice(
 
   const payload = newPayload(userId)
   const createdAt = new Date()
-  const bonusPercent = getStarsDepositBonusPercent(createdAt)
+  const bonusPercent = DEPOSIT_BONUS_PERCENT
   const deposit = await prisma.deposit.create({
     data: {
       userId,
@@ -294,7 +280,8 @@ export async function createGramsInvoice(
   const deposit = await prisma.deposit.create({
     data: {
       userId,
-      amount: quote.starsAmount,
+      // Store the paid star-equivalent. Bonus is credited in Gram at confirmation.
+      amount: starsAmount,
       gramsAmount,
       status: 'pending',
       payload,
@@ -329,7 +316,7 @@ export async function quoteGramsAmount(starsAmount: number): Promise<{
     )
   }
 
-  const bonusPercent = getGramsDepositBonusPercent()
+  const bonusPercent = DEPOSIT_BONUS_PERCENT
   const multiplier = 1 + bonusPercent / 100
   const creditedStarsAmount = Math.round(starsAmount * multiplier)
   const usdAmount = getStarsBasePriceUsd(starsAmount)

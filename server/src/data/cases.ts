@@ -21,6 +21,26 @@ export interface CaseItem {
 }
 
 export const allCases: CaseItem[] = [
+  // Неоновый дроп — 199 STARS. RTP повторяет текущие параметры «Охотника».
+  {
+    id: 'case-neon',
+    name: 'Неоновый дроп',
+    price: 199,
+    currency: 'STARS',
+    emoji: '🌃',
+    prizes: [
+      { id: 'case-neon-1', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 35.340722 },
+      { id: 'case-neon-2', name: '+100', emoji: '⭐', type: 'BALANCE', price: 100, chance: 25.37 },
+      { id: 'case-neon-3', name: '+150', emoji: '⭐', type: 'BALANCE', price: 150, chance: 15 },
+      { id: 'case-neon-4', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 10 },
+      { id: 'case-neon-xmas-stocking', name: 'Xmas Stocking', emoji: '🎅', type: 'NFT', price: 350, chance: 8 },
+      { id: 'case-neon-ice-cream', name: 'Ice Cream', emoji: '🍦', type: 'NFT', price: 364, chance: 4 },
+      { id: 'case-neon-love-potion', name: 'Love Potion', emoji: '🧪', type: 'NFT', price: 1_480, chance: 1.71 },
+      { id: 'case-neon-genie-lamp', name: 'Genie Lamp', emoji: '🪔', type: 'NFT', price: 3_460, chance: 0.579278 },
+      { id: 'case-neon-low-rider', name: 'Low Rider', emoji: '🚘', type: 'NFT', price: 5_770, chance: 0 },
+    ],
+  },
+
   // Стартовый — 20 STARS
   {
     id: 'case-start',

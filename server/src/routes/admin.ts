@@ -444,7 +444,7 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
         amount: deposit.currency === 'GRAMS'
           ? (deposit.gramsAmount ?? 0) * (1 + deposit.bonusPercent / 100)
           : deposit.currency === 'CRYPTO'
-            ? (deposit.cryptoAmount ?? 0)
+            ? (deposit.cryptoAmount ?? 0) * (1 + deposit.bonusPercent / 100)
             : deposit.amount + Math.floor((deposit.amount * deposit.bonusPercent) / 100),
         currency: deposit.currency,
         createdAt: (deposit.completedAt ?? deposit.createdAt).toISOString(),

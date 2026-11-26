@@ -335,8 +335,10 @@ export async function depositCreateInvoice(
 }
 
 /** Счёт @CryptoBot (Crypto Pay) на amount ⭐ — открывается в Telegram. */
-export async function depositCryptoInvoice(amount: number): Promise<{ invoiceLink: string }> {
-  return request<{ invoiceLink: string }>('/api/deposit/crypto/invoice', {
+export async function depositCryptoInvoice(
+  amount: number,
+): Promise<{ invoiceLink: string; bonusPercent: number }> {
+  return request<{ invoiceLink: string; bonusPercent: number }>('/api/deposit/crypto/invoice', {
     method: 'POST',
     body: JSON.stringify({ amount }),
   })
