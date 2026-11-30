@@ -13,6 +13,11 @@ export const MAX_DEPOSIT_STARS = 100_000
 export const DEPOSIT_LOCK_MS = 21 * 24 * 60 * 60 * 1000
 /** Bonus credited in the same currency as each deposit. */
 export const DEPOSIT_BONUS_PERCENT = 10
+export const DEPOSIT_BONUS_END_AT = Date.parse('2026-11-30T17:27:52.000Z')
+
+export function getDepositBonusPercent(now = Date.now()): number {
+  return now < DEPOSIT_BONUS_END_AT ? DEPOSIT_BONUS_PERCENT : 0
+}
 
 /** Депозит от этой суммы (в ⭐) выдаёт право на бонусный кейс. */
 export const FREE_CASE_DEPOSIT_STARS = 200
@@ -197,7 +202,7 @@ export async function createInvoice(
 
   const payload = newPayload(userId)
   const createdAt = new Date()
-  const bonusPercent = DEPOSIT_BONUS_PERCENT
+  const bonusPercent = getDepositBonusPercent()
   const deposit = await prisma.deposit.create({
     data: {
       userId,
@@ -316,7 +321,7 @@ export async function quoteGramsAmount(starsAmount: number): Promise<{
     )
   }
 
-  const bonusPercent = DEPOSIT_BONUS_PERCENT
+  const bonusPercent = getDepositBonusPercent()
   const multiplier = 1 + bonusPercent / 100
   const creditedStarsAmount = Math.round(starsAmount * multiplier)
   const usdAmount = getStarsBasePriceUsd(starsAmount)
@@ -502,6 +507,8 @@ async function confirmGramsDepositInner(
     throw new DepositError('TX_ALREADY_USED', 'Эта TON-транзакция уже была использована', 400)
   }
 
+  const appliedBonusPercent = getDepositBonusPercent()
+
   let claimed: boolean
   try {
     claimed = await prisma.$transaction(
@@ -513,6 +520,7 @@ async function confirmGramsDepositInner(
             status: 'completed',
             txHash: transactionHash,
             completedAt,
+            bonusPercent: appliedBonusPercent,
           },
         })
 
@@ -524,7 +532,7 @@ async function confirmGramsDepositInner(
             gramBalance: {
               increment:
                 Math.round(
-                  deposit.gramsAmount! * (1 + deposit.bonusPercent / 100) * 1_000_000,
+                  deposit.gramsAmount! * (1 + appliedBonusPercent / 100) * 1_000_000,
                 ) / 1_000_000,
             },
           },
@@ -534,7 +542,7 @@ async function confirmGramsDepositInner(
         await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
 
         const creditedGrams =
-          Math.round(deposit.gramsAmount! * (1 + deposit.bonusPercent / 100) * 1_000_000) /
+          Math.round(deposit.gramsAmount! * (1 + appliedBonusPercent / 100) * 1_000_000) /
           1_000_000
 
         // История операций: зачисление Gram на отдельный Gram-баланс.
@@ -542,7 +550,7 @@ async function confirmGramsDepositInner(
           deposit.userId,
           'DEPOSIT',
           creditedGrams,
-          `Пополнение (Gram${deposit.bonusPercent > 0 ? `, бонус +${deposit.bonusPercent}%` : ''})`,
+          `Пополнение (Gram${appliedBonusPercent > 0 ? `, бонус +${appliedBonusPercent}%` : ''})`,
           tx,
           'GRAMS',
         )
@@ -568,10 +576,10 @@ async function confirmGramsDepositInner(
 
   // Уведомление в бота: Gram-депозит зачислен.
   const creditedGrams =
-    Math.round(deposit.gramsAmount * (1 + deposit.bonusPercent / 100) * 1_000_000) / 1_000_000
+    Math.round(deposit.gramsAmount * (1 + appliedBonusPercent / 100) * 1_000_000) / 1_000_000
   await notifyUser(
     deposit.userId,
-    `✅ На Gram-баланс зачислено ${creditedGrams.toFixed(6)} Gram${deposit.bonusPercent > 0 ? ` (бонус +${deposit.bonusPercent}%)` : ''}!`,
+    `✅ На Gram-баланс зачислено ${creditedGrams.toFixed(6)} Gram${appliedBonusPercent > 0 ? ` (бонус +${appliedBonusPercent}%)` : ''}!`,
   )
 
   return { ok: true, gramsAmount: creditedGrams }
@@ -666,7 +674,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
     )
   }
 
-  const bonusPercent = deposit.bonusPercent
+  const bonusPercent = getDepositBonusPercent()
   const bonusStars = Math.floor((deposit.amount * bonusPercent) / 100)
   const creditedStars = deposit.amount + bonusStars
 
@@ -680,6 +688,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
           telegramChargeId: payment.telegram_payment_charge_id,
           completedAt,
           lockUntil: new Date(completedAt.getTime() + DEPOSIT_LOCK_MS),
+          bonusPercent,
         },
       })
 

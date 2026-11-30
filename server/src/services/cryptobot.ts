@@ -3,7 +3,7 @@ import { env } from '../config/env.js'
 import { prisma } from '../db/prisma.js'
 import {
   DepositError,
-  DEPOSIT_BONUS_PERCENT,
+  getDepositBonusPercent,
   grantDepositBonusTicket,
   MAX_DEPOSIT_STARS,
   MIN_DEPOSIT_STARS,
@@ -106,13 +106,13 @@ export async function createCryptoInvoice(
       currency: 'CRYPTO',
       payload,
       cryptoAmount: baseUsd,
-      bonusPercent: DEPOSIT_BONUS_PERCENT,
+      bonusPercent: getDepositBonusPercent(),
     },
   })
 
   try {
     // Базовая цена по курсу 100 ⭐ = $1.40 плюс комиссия шлюза 3%:
-    // 50 ⭐ → $0.70 → к оплате $0.721. Crypto-баланс пополнится с бонусом +10%.
+    // 50 ⭐ → $0.70 → к оплате $0.721. Crypto-баланс пополнится с действующим бонусом.
     const amount = finalUsd.toFixed(4).replace(/\.?0+$/, '')
 
     const result = await callCryptoPay<CryptoInvoiceResult>('createInvoice', {
@@ -175,17 +175,18 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
     return { ok: true }
   }
   const baseCrypto = deposit.cryptoAmount ?? getStarsBasePriceUsd(deposit.amount)
-  const creditedCrypto =
-    Math.round(baseCrypto * (1 + deposit.bonusPercent / 100) * 1_000_000) / 1_000_000
-  const cryptoBonus = Math.round((creditedCrypto - baseCrypto) * 1_000_000) / 1_000_000
-
   const completedAt = new Date()
+  const bonusPercent = getDepositBonusPercent(completedAt.getTime())
+  const creditedCrypto =
+    Math.round(baseCrypto * (1 + bonusPercent / 100) * 1_000_000) / 1_000_000
+  const cryptoBonus = Math.round((creditedCrypto - baseCrypto) * 1_000_000) / 1_000_000
   const claimed = await prisma.$transaction(async (tx) => {
     const depositClaim = await tx.deposit.updateMany({
       where: { id: deposit.id, status: 'pending' },
       data: {
         status: 'completed',
         completedAt,
+        bonusPercent,
       },
     })
     if (depositClaim.count === 0) return false
@@ -206,7 +207,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
         type: 'DEPOSIT',
         amount: creditedCrypto,
         currency: 'CRYPTO',
-        details: `Пополнение Crypto Pay (USD${cryptoBonus > 0 ? `, бонус +${deposit.bonusPercent}%` : ''})`,
+        details: `Пополнение Crypto Pay (USD${cryptoBonus > 0 ? `, бонус +${bonusPercent}%` : ''})`,
       },
     })
     return true

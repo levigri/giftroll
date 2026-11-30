@@ -15,6 +15,7 @@ import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 /** Готовые суммы пополнения. */
 const AMOUNTS = [50, 100, 250, 500, 1000, 2500]
 const DEPOSIT_BONUS_PERCENT = 10
+const DEPOSIT_BONUS_END_AT = Date.parse('2026-11-30T17:27:52.000Z')
 /**
  * TON mainnet-адрес кошелька-получателя (дубль серверного TON_RECEIVER_ADDRESS).
  * Основной источник — поле receiverAddress из /api/deposit/grams/invoice,
@@ -156,9 +157,11 @@ function DepositPageContent({
   const safeBalance = typeof balance === 'number' && !Number.isNaN(balance) ? balance : 0
 
   const [tab, setTab] = useState<Tab>('stars')
-  const starsBonusPercent = DEPOSIT_BONUS_PERCENT
-  const gramsBonusPercent = DEPOSIT_BONUS_PERCENT
-  const cryptoBonusPercent = DEPOSIT_BONUS_PERCENT
+  const [bonusClock, setBonusClock] = useState(() => Date.now())
+  const activeBonusPercent = bonusClock < DEPOSIT_BONUS_END_AT ? DEPOSIT_BONUS_PERCENT : 0
+  const starsBonusPercent = activeBonusPercent
+  const gramsBonusPercent = activeBonusPercent
+  const cryptoBonusPercent = activeBonusPercent
   const [amount, setAmount] = useState(100)
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
@@ -187,6 +190,14 @@ function DepositPageContent({
   const [cryptoBusy, setCryptoBusy] = useState(false)
   const [tonConnectUI] = useTonConnectUI()
   const wallet = useTonWallet()
+
+  useEffect(() => {
+    const remainingMs = DEPOSIT_BONUS_END_AT - Date.now()
+    if (remainingMs <= 0) return
+
+    const timeoutId = window.setTimeout(() => setBonusClock(Date.now()), remainingMs)
+    return () => window.clearTimeout(timeoutId)
+  }, [])
 
   const amountValid = Number.isInteger(amount) && amount >= MIN_AMOUNT && amount <= MAX_AMOUNT
   const starsBonus = Math.floor((amount * starsBonusPercent) / 100)
@@ -302,9 +313,10 @@ function DepositPageContent({
           webApp.openInvoice(invoiceLink, (status) => {
             if (status === 'paid') {
               successFeedback()
-              const bonus = Math.floor((paidAmount * bonusPercent) / 100)
+              const creditedBonusPercent = Date.now() < DEPOSIT_BONUS_END_AT ? bonusPercent : 0
+              const bonus = Math.floor((paidAmount * creditedBonusPercent) / 100)
               showToast(
-                bonusPercent > 0
+                creditedBonusPercent > 0
                   ? `Начислено ${paidAmount + bonus} ⭐ (бонус +${bonus} ⭐)`
                   : `Начислено ${paidAmount} ⭐`,
               )
