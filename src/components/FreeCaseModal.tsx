@@ -137,16 +137,10 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
   const handleSubscribe = () => {
     tapFeedback('light')
     subscribeButtonClicked.current = true
+    setNotice(null)
 
-    // Даже уже подписанному игроку нужно явно нажать кнопку в этом окне.
-    if (subscribed) {
-      setSubscriptionConfirmed(true)
-      setNotice(null)
-      return
-    }
-
+    // Всегда открываем канал; статус проверим после возвращения в приложение.
     openLink(CHANNEL_URL)
-    // Пользователь вернётся из канала — проверка уйдёт по focus/visibilitychange.
     window.setTimeout(() => void refreshSubscription(), 2000)
   }
 
@@ -265,9 +259,7 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
                   ? 'Подписка подтверждена'
                   : subscribed === null
                     ? 'Проверяем подписку…'
-                    : subscribed
-                      ? 'Уже подписан — нажми кнопку для подтверждения'
-                      : 'Подпишись на канал'}
+                    : 'Перейди в канал и подпишись'}
               </p>
             </div>
             {!subscriptionConfirmed && (
@@ -277,7 +269,7 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
                 onClick={handleSubscribe}
               >
                 <Send size={14} />
-                Подписаться
+                Перейти в канал
               </button>
             )}
           </div>
@@ -317,16 +309,6 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
             {notice}
           </p>
         )}
-
-        <p className="m-0 text-center text-xs text-gray-400">
-          {subscribed === null
-            ? 'Проверяем подписку…'
-            : subscriptionConfirmed
-              ? 'Подписка подтверждена — можно забирать'
-              : subscribed
-                ? 'Нажми кнопку «Подписаться», чтобы подтвердить'
-                : 'Подпишись на канал, чтобы открыть кейс'}
-        </p>
 
         <button
           type="button"

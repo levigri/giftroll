@@ -38,7 +38,7 @@ export function formatCurrency(amount: number, currency: GameCurrency): string {
 
 /** Compact amount for wallet badges and game prices. Values retain full precision internally. */
 export function formatCurrencyValue(amount: number, currency: GameCurrency): string {
-  const maximumFractionDigits = currency === 'STARS' ? 0 : 2
+  const maximumFractionDigits = currency === 'STARS' ? 1 : 2
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits }).format(amount)
 }
 

@@ -158,10 +158,10 @@ function DepositPageContent({
 
   const [tab, setTab] = useState<Tab>('stars')
   const [bonusClock, setBonusClock] = useState(() => Date.now())
-  const activeBonusPercent = bonusClock < DEPOSIT_BONUS_END_AT ? DEPOSIT_BONUS_PERCENT : 0
-  const starsBonusPercent = activeBonusPercent
-  const gramsBonusPercent = activeBonusPercent
-  const cryptoBonusPercent = activeBonusPercent
+  const isTemporaryBonusActive = bonusClock < DEPOSIT_BONUS_END_AT
+  const starsBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 0
+  const gramsBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 5
+  const cryptoBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 0
   const [amount, setAmount] = useState(100)
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)

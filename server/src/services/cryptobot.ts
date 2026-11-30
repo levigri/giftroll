@@ -106,7 +106,7 @@ export async function createCryptoInvoice(
       currency: 'CRYPTO',
       payload,
       cryptoAmount: baseUsd,
-      bonusPercent: getDepositBonusPercent(),
+      bonusPercent: getDepositBonusPercent('CRYPTO'),
     },
   })
 
@@ -176,7 +176,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
   }
   const baseCrypto = deposit.cryptoAmount ?? getStarsBasePriceUsd(deposit.amount)
   const completedAt = new Date()
-  const bonusPercent = getDepositBonusPercent(completedAt.getTime())
+  const bonusPercent = getDepositBonusPercent('CRYPTO', completedAt.getTime())
   const creditedCrypto =
     Math.round(baseCrypto * (1 + bonusPercent / 100) * 1_000_000) / 1_000_000
   const cryptoBonus = Math.round((creditedCrypto - baseCrypto) * 1_000_000) / 1_000_000

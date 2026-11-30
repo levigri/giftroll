@@ -15,8 +15,12 @@ export const DEPOSIT_LOCK_MS = 21 * 24 * 60 * 60 * 1000
 export const DEPOSIT_BONUS_PERCENT = 10
 export const DEPOSIT_BONUS_END_AT = Date.parse('2026-11-30T17:27:52.000Z')
 
-export function getDepositBonusPercent(now = Date.now()): number {
-  return now < DEPOSIT_BONUS_END_AT ? DEPOSIT_BONUS_PERCENT : 0
+export function getDepositBonusPercent(
+  currency: 'STARS' | 'GRAMS' | 'CRYPTO',
+  now = Date.now(),
+): number {
+  if (now < DEPOSIT_BONUS_END_AT) return DEPOSIT_BONUS_PERCENT
+  return currency === 'GRAMS' ? 5 : 0
 }
 
 /** Депозит от этой суммы (в ⭐) выдаёт право на бонусный кейс. */
@@ -202,7 +206,7 @@ export async function createInvoice(
 
   const payload = newPayload(userId)
   const createdAt = new Date()
-  const bonusPercent = getDepositBonusPercent()
+  const bonusPercent = getDepositBonusPercent('STARS')
   const deposit = await prisma.deposit.create({
     data: {
       userId,
@@ -321,7 +325,7 @@ export async function quoteGramsAmount(starsAmount: number): Promise<{
     )
   }
 
-  const bonusPercent = getDepositBonusPercent()
+  const bonusPercent = getDepositBonusPercent('GRAMS')
   const multiplier = 1 + bonusPercent / 100
   const creditedStarsAmount = Math.round(starsAmount * multiplier)
   const usdAmount = getStarsBasePriceUsd(starsAmount)
@@ -507,7 +511,7 @@ async function confirmGramsDepositInner(
     throw new DepositError('TX_ALREADY_USED', 'Эта TON-транзакция уже была использована', 400)
   }
 
-  const appliedBonusPercent = getDepositBonusPercent()
+  const appliedBonusPercent = getDepositBonusPercent('GRAMS')
 
   let claimed: boolean
   try {
@@ -674,7 +678,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
     )
   }
 
-  const bonusPercent = getDepositBonusPercent()
+  const bonusPercent = getDepositBonusPercent('STARS')
   const bonusStars = Math.floor((deposit.amount * bonusPercent) / 100)
   const creditedStars = deposit.amount + bonusStars
 
