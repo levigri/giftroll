@@ -759,6 +759,7 @@ function App() {
               )
               void refreshMe()
             }}
+            onOpenTournament={() => handleTab('tournament')}
           />
         )}
 
@@ -774,14 +775,6 @@ function App() {
         {tab === 'tournament' && (
           <TournamentPage
             isBetaMode={me?.isBetaMode ?? false}
-            onOpenWinterCase={() => {
-              const winterCase = cases.find((caseItem) => caseItem.id === 'case-winter-2026')
-              if (!winterCase) {
-                showToastError('Новогодний кейс уже завершён')
-                return
-              }
-              handleSelectCase(winterCase, 'STARS')
-            }}
           />
         )}
 

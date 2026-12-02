@@ -25,6 +25,7 @@ export interface WinterLeaderboardEntry {
   rank: number
   username: string | null
   firstName: string
+  photoUrl: string | null
   snowballs: number
   isMe: boolean
 }
@@ -42,6 +43,7 @@ export interface WinterEventState {
   eventEndsAt: string
   active: boolean
   settled: boolean
+  participantCount: number
   current: {
     snowballs: number
     streakDay: number

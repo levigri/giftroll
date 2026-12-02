@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, CalendarDays, Check, Crown, Gift, LoaderCircle, Medal, Snowflake, Star, Trophy } from 'lucide-react'
+import { AlertCircle, CalendarDays, Check, Crown, Gift, LoaderCircle, Medal, Snowflake, Trophy } from 'lucide-react'
 import { ApiError, claimWinterDaily, getWinterEvent } from '../api/client'
 import type { WinterEventState } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
 interface TournamentPageProps {
   isBetaMode: boolean
-  onOpenWinterCase: () => void
 }
 
 interface Countdown {
@@ -36,7 +35,7 @@ function placeLabel(place: number): string {
   return `${place} место`
 }
 
-export default function TournamentPage({ isBetaMode, onOpenWinterCase }: TournamentPageProps) {
+export default function TournamentPage({ isBetaMode }: TournamentPageProps) {
   const [event, setEvent] = useState<WinterEventState | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -184,37 +183,6 @@ export default function TournamentPage({ isBetaMode, onOpenWinterCase }: Tournam
             </button>
           )}
 
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-sky-300/20 bg-gradient-to-r from-sky-400/10 to-violet-400/10 p-3.5 text-left transition hover:border-sky-200/40 active:scale-[.99] disabled:opacity-50"
-            disabled={!active}
-            onClick={() => { tapFeedback('light'); onOpenWinterCase() }}
-          >
-            <span className="flex min-w-0 items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-sky-200/20 bg-sky-200/10 text-2xl">🎄</span>
-              <span className="min-w-0">
-                <span className="block text-sm font-extrabold text-white">Новогодний кейс</span>
-                <span className="mt-0.5 block text-[11px] text-gray-400">300 ⭐ · только зимние NFT и звёзды · RTP 89%</span>
-              </span>
-            </span>
-            <span className="shrink-0 rounded-xl bg-sky-200 px-3 py-2 text-xs font-extrabold text-[#101827]">Открыть</span>
-          </button>
-
-          <section className="glass-card p-3.5">
-            <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-white"><Trophy size={16} className="text-amber-300" /> Призы турнира</h2>
-            <div className="mt-3 flex flex-col gap-2">
-              {event.prizes.map((prize) => (
-                <div key={prize.place} className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-2">
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm font-black ${prize.place <= 3 ? 'bg-amber-300/10 text-amber-200' : 'bg-sky-300/10 text-sky-200'}`}>
-                    {prize.place === 1 ? <Crown size={16} /> : prize.place === 2 ? <Medal size={16} /> : prize.place === 3 ? <Trophy size={15} /> : prize.place}
-                  </span>
-                  <span className="min-w-0 flex-1 text-xs font-bold text-gray-200">{placeLabel(prize.place)}</span>
-                  <span className="flex items-center gap-1 text-right text-xs font-extrabold text-white">{prize.emoji} {prize.name}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
           {event.settled && event.results.length > 0 && (
             <section className="glass-card border-emerald-300/15 p-3.5">
               <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-emerald-200"><Check size={16} /> Итоги турнира</h2>
@@ -227,20 +195,47 @@ export default function TournamentPage({ isBetaMode, onOpenWinterCase }: Tournam
           )}
 
           <section className="glass-card p-3.5">
-            <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-white"><Trophy size={16} className="text-sky-200" /> Таблица лидеров</h2>
-            {event.leaderboard.length === 0 ? (
-              <p className="mb-0 mt-3 text-xs text-gray-500">Пока нет участников. Получи первый снежок!</p>
-            ) : (
-              <div className="mt-2.5 flex flex-col">
-                {event.leaderboard.slice(0, 20).map((player) => (
-                  <div key={`${player.rank}-${player.username ?? player.firstName}`} className={`flex items-center gap-2 border-b border-white/[0.06] py-2 last:border-b-0 ${player.isMe ? 'text-sky-100' : 'text-gray-300'}`}>
-                    <span className={`w-7 shrink-0 text-xs font-black tabular-nums ${player.rank <= 3 ? 'text-amber-300' : 'text-gray-500'}`}>#{player.rank}</span>
-                    <span className="min-w-0 flex-1 truncate text-xs font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? ' · вы' : ''}</span>
-                    <span className="flex shrink-0 items-center gap-1 text-xs font-extrabold tabular-nums">{player.snowballs} <Snowflake size={12} className="text-sky-300" /></span>
-                  </div>
-                ))}
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-white"><Trophy size={16} className="text-sky-200" /> Таблица турнира</h2>
+              <span className="shrink-0 rounded-full border border-sky-200/15 bg-sky-200/[0.07] px-2 py-1 text-[10px] font-bold text-sky-100/70">{event.participantCount.toLocaleString('ru-RU')} участников</span>
+            </div>
+            <div className="mt-3 overflow-hidden rounded-2xl border border-sky-200/10 bg-[#090e17]/65">
+              <div className="grid grid-cols-[32px_minmax(0,1fr)_54px_minmax(72px,auto)] items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.025] px-2 py-2 text-[9px] font-extrabold uppercase tracking-wider text-gray-500">
+                <span>#</span><span>Участник</span><span className="text-right">❄️</span><span className="text-right">Приз</span>
               </div>
-            )}
+              <div className="flex flex-col">
+                {Array.from({ length: Math.max(Math.min(event.leaderboard.length, 20), event.prizes.length) }, (_, index) => {
+                  const place = index + 1
+                  const player = event.leaderboard[index] ?? null
+                  const prize = event.prizes.find((item) => item.place === place)
+                  return (
+                    <div key={place} className={`grid grid-cols-[32px_minmax(0,1fr)_54px_minmax(72px,auto)] items-center gap-1.5 border-b border-white/[0.055] px-2 py-2 last:border-b-0 ${player?.isMe ? 'bg-sky-300/[0.08]' : ''}`}>
+                      <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-black ${place === 1 ? 'bg-amber-300/15 text-amber-200' : place === 2 ? 'bg-slate-200/10 text-slate-200' : place === 3 ? 'bg-orange-300/10 text-orange-200' : 'bg-white/[0.045] text-gray-500'}`}>
+                        {place === 1 ? <Crown size={13} /> : place === 2 ? <Medal size={13} /> : place === 3 ? <Trophy size={12} /> : place}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        {player?.photoUrl ? (
+                          <img src={player.photoUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
+                        ) : player ? (
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-300/25 to-blue-500/20 text-[10px] font-extrabold text-sky-100">{player.firstName.trim().charAt(0).toUpperCase() || '?'}</span>
+                        ) : (
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.035] text-[10px] text-gray-600">·</span>
+                        )}
+                        <span className={`min-w-0 truncate text-[11px] font-bold ${player?.isMe ? 'text-sky-100' : player ? 'text-gray-200' : 'text-gray-600'}`}>
+                          {player ? `${player.username ? `@${player.username}` : player.firstName}${player.isMe ? ' · вы' : ''}` : 'Свободное место'}
+                        </span>
+                      </span>
+                      <span className={`flex items-center justify-end gap-1 text-[11px] font-black tabular-nums ${player ? 'text-white' : 'text-gray-700'}`}>
+                        {player?.snowballs ?? '—'}{player && <Snowflake size={12} className="shrink-0 text-sky-300" />}
+                      </span>
+                      <span className="flex min-w-0 items-center justify-end gap-1 text-right" title={prize ? `${prize.name} — ${placeLabel(prize.place)}` : 'Приз не предусмотрен'}>
+                        {prize ? <><span className="shrink-0 text-sm">{prize.emoji}</span><span className="max-w-[72px] truncate text-[9px] font-extrabold text-gray-300">{prize.name}</span></> : <span className="text-[10px] text-gray-700">—</span>}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
           </section>
 
           <section className="glass-card p-3.5">
@@ -252,7 +247,7 @@ export default function TournamentPage({ isBetaMode, onOpenWinterCase }: Tournam
               <li>• Ежедневная серия: день 1–5 даёт 1–5 снежков; после пропуска серия начинается заново.</li>
               <li>• Раунды PvP с тестовым ботом и действия в бета-режиме в рейтинг не идут.</li>
             </ul>
-            <p className="mb-0 mt-3 flex items-center gap-1.5 border-t border-white/[0.06] pt-2.5 text-[10px] font-semibold text-gray-500"><Star size={12} className="text-amber-300" fill="currentColor" /> Все балансы в правилах приведены к эквиваленту звёзд.</p>
+            <p className="mb-0 mt-3 flex items-center gap-1.5 border-t border-white/[0.06] pt-2.5 text-[10px] font-semibold text-gray-500"><Snowflake size={12} className="text-sky-300" /> Рейтинг и призы турнира считаются в снежинках.</p>
           </section>
         </>
       ) : (

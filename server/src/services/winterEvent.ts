@@ -202,22 +202,24 @@ export async function claimWinterDaily(userId: bigint): Promise<{
 }
 
 export async function getWinterEventState(userId: bigint) {
-  const [progress, leaderboardRows, settlement, completedDepositCount] = await Promise.all([
+  const [progress, leaderboardRows, settlement, completedDepositCount, participantCount] = await Promise.all([
     prisma.winterEventProgress.findUnique({ where: { userId } }),
     prisma.winterEventProgress.findMany({
       where: { snowballs: { gt: 0 } },
       orderBy: [{ snowballs: 'desc' }, { updatedAt: 'asc' }, { userId: 'asc' }],
       take: 50,
-      include: { user: { select: { username: true, firstName: true } } },
+      include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
     }),
     prisma.winterEventSettlement.findUnique({ where: { eventId: WINTER_EVENT_ID } }),
     prisma.deposit.count({ where: { userId, status: 'completed' } }),
+    prisma.winterEventProgress.count({ where: { snowballs: { gt: 0 } } }),
   ])
   const hasCompletedDeposit = completedDepositCount > 0
   const leaderboard = leaderboardRows.map((row, index) => ({
     rank: index + 1,
     username: row.user.username,
     firstName: row.user.firstName,
+    photoUrl: row.user.photoUrl,
     snowballs: row.snowballs,
     isMe: row.userId === userId,
   }))
@@ -250,6 +252,7 @@ export async function getWinterEventState(userId: bigint) {
     eventEndsAt: WINTER_EVENT_END_AT.toISOString(),
     active: isWinterEventActive(),
     settled: settlement !== null,
+    participantCount,
     current: {
       snowballs: progress?.snowballs ?? 0,
       streakDay: streakIsCurrent ? progress?.streakDay ?? 0 : 0,
