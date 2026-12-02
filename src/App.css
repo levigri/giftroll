@@ -10,6 +10,91 @@
   color: #ffffff;
 }
 
+/* Зимний сезонный слой: остаётся лёгким, а содержимое вкладок — поверх него. */
+.winter-shell {
+  background-image:
+    radial-gradient(95% 40% at 0% 8%, rgba(34, 197, 94, 0.08), transparent 65%),
+    radial-gradient(90% 45% at 100% 36%, rgba(56, 189, 248, 0.09), transparent 68%);
+}
+
+.app--winter {
+  position: relative;
+  z-index: 5;
+  background-image:
+    radial-gradient(70% 14% at 50% 0%, rgba(125, 211, 252, 0.055), transparent 100%),
+    radial-gradient(70% 20% at 0% 55%, rgba(16, 185, 129, 0.035), transparent 100%);
+}
+
+.app--winter .glass-card,
+.app--winter .case-card,
+.app--winter .profile__row,
+.app--winter .pvp__player,
+.app--winter .upgrader__nft {
+  border-color: rgba(147, 197, 253, 0.16);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.035), 0 8px 26px rgba(8, 145, 178, 0.035);
+}
+
+.winter-effects {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.winter-effects__flake {
+  position: absolute;
+  top: -8vh;
+  color: rgba(219, 241, 255, 0.48);
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(125, 211, 252, 0.35);
+  animation-name: giftroll-winter-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.winter-garland {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 7px;
+  align-items: center;
+  justify-content: space-around;
+  margin: -11px 5px -12px;
+  border-top: 1px solid rgba(167, 243, 208, 0.18);
+}
+
+.winter-garland__bulb {
+  width: 5px;
+  height: 5px;
+  margin-top: -1px;
+  border-radius: 50%;
+  animation: giftroll-winter-glow 2.8s ease-in-out infinite alternate;
+}
+
+.winter-garland__bulb--mint { background: #6ee7b7; box-shadow: 0 0 8px rgba(110, 231, 183, 0.55); }
+.winter-garland__bulb--gold { background: #fcd34d; box-shadow: 0 0 8px rgba(252, 211, 77, 0.55); animation-delay: .8s; }
+.winter-garland__bulb--red { background: #fda4af; box-shadow: 0 0 8px rgba(253, 164, 175, 0.5); animation-delay: 1.5s; }
+
+@keyframes giftroll-winter-fall {
+  from { transform: translate3d(0, -8vh, 0) rotate(0deg); }
+  to { transform: translate3d(24px, 112vh, 0) rotate(300deg); }
+}
+
+@keyframes giftroll-winter-glow {
+  from { opacity: .45; filter: brightness(.9); }
+  to { opacity: 1; filter: brightness(1.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-effects__flake,
+  .winter-garland__bulb {
+    animation: none;
+  }
+}
+
 /* Жёлтая полоска вне Telegram */
 .app__notice {
   margin: -20px -16px 0;

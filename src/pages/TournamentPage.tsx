@@ -197,7 +197,7 @@ export default function TournamentPage({ isBetaMode }: TournamentPageProps) {
           <section className="glass-card p-3.5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-white"><Trophy size={16} className="text-sky-200" /> Таблица турнира</h2>
-              <span className="shrink-0 rounded-full border border-sky-200/15 bg-sky-200/[0.07] px-2 py-1 text-[10px] font-bold text-sky-100/70">{event.participantCount.toLocaleString('ru-RU')} участников</span>
+              <span className="shrink-0 rounded-full border border-sky-200/15 bg-sky-200/[0.07] px-2 py-1 text-[10px] font-bold text-sky-100/70">{(event.participantCount ?? event.leaderboard.length).toLocaleString('ru-RU')} участников</span>
             </div>
             <div className="mt-3 overflow-hidden rounded-2xl border border-sky-200/10 bg-[#090e17]/65">
               <div className="grid grid-cols-[32px_minmax(0,1fr)_54px_minmax(72px,auto)] items-center gap-1.5 border-b border-white/[0.07] bg-white/[0.025] px-2 py-2 text-[9px] font-extrabold uppercase tracking-wider text-gray-500">
@@ -217,7 +217,7 @@ export default function TournamentPage({ isBetaMode }: TournamentPageProps) {
                         {player?.photoUrl ? (
                           <img src={player.photoUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
                         ) : player ? (
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-300/25 to-blue-500/20 text-[10px] font-extrabold text-sky-100">{player.firstName.trim().charAt(0).toUpperCase() || '?'}</span>
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-300/25 to-blue-500/20 text-[10px] font-extrabold text-sky-100">{player.firstName?.trim().charAt(0).toUpperCase() || '?'}</span>
                         ) : (
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.035] text-[10px] text-gray-600">·</span>
                         )}

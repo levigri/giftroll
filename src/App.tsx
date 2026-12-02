@@ -61,6 +61,20 @@ const TABS: { id: TabId; icon: typeof Gamepad2; label: string }[] = [
   { id: 'admin', icon: Shield, label: 'Админка' },
 ]
 
+const WINTER_THEME_END_AT = Date.parse('2026-12-31T19:00:00.000Z')
+const WINTER_SNOWFLAKES = [
+  { left: '4%', delay: '-8s', duration: '18s', size: 12 },
+  { left: '12%', delay: '-2s', duration: '15s', size: 9 },
+  { left: '21%', delay: '-12s', duration: '21s', size: 14 },
+  { left: '31%', delay: '-5s', duration: '17s', size: 10 },
+  { left: '43%', delay: '-15s', duration: '23s', size: 8 },
+  { left: '54%', delay: '-4s', duration: '16s', size: 13 },
+  { left: '65%', delay: '-10s', duration: '20s', size: 9 },
+  { left: '77%', delay: '-1s', duration: '17s', size: 12 },
+  { left: '88%', delay: '-13s', duration: '22s', size: 10 },
+  { left: '96%', delay: '-6s', duration: '19s', size: 8 },
+] as const
+
 /**
  * Мини-роутинг без react-router: #/deposit и #/referral,
  * плюс прямые пути /deposit и /referral, если хостинг отдаёт index.html.
@@ -533,6 +547,7 @@ function App() {
 
   const connected = !!wallet
   const walletLabel = wallet ? shortAddress(wallet.account.address) : null
+  const winterThemeActive = Date.now() < WINTER_THEME_END_AT
 
   if (banReason) {
     return (
@@ -572,8 +587,32 @@ function App() {
           <span className="app-preloader__spinner" aria-hidden="true" />
         </div>
       </div>
-      <div className="relative mx-auto min-h-screen max-w-[430px] overflow-x-hidden bg-[#0B0C10] bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(138,43,226,0.2),transparent_65%)] shadow-[0_0_80px_rgba(138,43,226,0.18)]">
-        <div className="app">
+      <div className={`relative mx-auto min-h-screen max-w-[430px] overflow-x-hidden bg-[#0B0C10] bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(138,43,226,0.2),transparent_65%)] shadow-[0_0_80px_rgba(138,43,226,0.18)]${winterThemeActive ? ' winter-shell' : ''}`}>
+        {winterThemeActive && (
+          <div className="winter-effects" aria-hidden="true">
+            {WINTER_SNOWFLAKES.map((flake, index) => (
+              <span
+                key={`${flake.left}-${index}`}
+                className="winter-effects__flake"
+                style={{ left: flake.left, animationDelay: flake.delay, animationDuration: flake.duration, fontSize: `${flake.size}px` }}
+              >
+                {index % 3 === 0 ? '❄' : index % 3 === 1 ? '✦' : '❅'}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className={`app${winterThemeActive ? ' app--winter' : ''}`}>
+      {winterThemeActive && (
+        <div className="winter-garland" aria-hidden="true">
+          <span className="winter-garland__bulb winter-garland__bulb--mint" />
+          <span className="winter-garland__bulb winter-garland__bulb--gold" />
+          <span className="winter-garland__bulb winter-garland__bulb--red" />
+          <span className="winter-garland__bulb winter-garland__bulb--mint" />
+          <span className="winter-garland__bulb winter-garland__bulb--gold" />
+          <span className="winter-garland__bulb winter-garland__bulb--red" />
+          <span className="winter-garland__bulb winter-garland__bulb--mint" />
+        </div>
+      )}
       {!inTelegram && (
         <div className="mx-[-16px] mt-[-16px] bg-gradient-to-r from-[#FFD700] to-[#FFA500] px-3 py-1.5 text-center text-[13px] font-extrabold text-[#1a1400]" role="status">
           Открой через бота @GiftRollBot
