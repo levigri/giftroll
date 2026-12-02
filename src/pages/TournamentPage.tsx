@@ -3,6 +3,7 @@ import { AlertCircle, CalendarDays, Check, ChevronDown, Crown, Gift, LoaderCircl
 import { ApiError, claimWinterDaily, getWinterEvent } from '../api/client'
 import type { WinterEventState } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
+import { FALLBACK_PRIZE_IMAGE, prizeImage } from '../utils/assets'
 
 interface TournamentPageProps {
   isBetaMode: boolean
@@ -128,31 +129,42 @@ export default function TournamentPage({ isBetaMode }: TournamentPageProps) {
               <h2 className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-100/70"><Crown size={13} className="text-amber-200" /> Лидеры турнира</h2>
               <span className="text-[9px] font-bold text-gray-500">Топ-3</span>
             </div>
-            {event.leaderboard.length > 0 ? (
-              <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {event.leaderboard.slice(0, 3).map((player) => {
-                  const prize = event.prizes.find((item) => item.place === player.rank)
-                  return (
-                    <article key={player.rank} className={`relative flex min-h-[126px] w-[112px] shrink-0 flex-col items-center overflow-hidden rounded-2xl border p-2 text-center ${player.rank === 1 ? 'border-amber-200/35 bg-[linear-gradient(155deg,rgba(108,77,28,.25),rgba(22,26,39,.92))]' : 'border-sky-100/10 bg-white/[0.035]'}`}>
-                      <span className="absolute right-2 top-2 text-[10px] font-black text-gray-500">{player.rank === 1 ? <Crown size={12} /> : player.rank === 2 ? <Medal size={12} /> : <Trophy size={12} />}</span>
-                      {player.photoUrl ? (
-                        <img src={player.photoUrl} alt="" className="mt-1 h-11 w-11 rounded-full border border-white/10 object-cover" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="mt-1 flex h-11 w-11 items-center justify-center rounded-full border border-sky-100/15 bg-sky-200/10 text-sm font-black text-sky-100">{player.firstName?.trim().charAt(0).toUpperCase() || '?'}</span>
-                      )}
-                      <span className="mt-1.5 max-w-full truncate text-[10px] font-extrabold text-white">{player.username ? `@${player.username}` : player.firstName}</span>
-                      <span className="mt-0.5 flex items-center gap-1 text-xs font-black tabular-nums text-white">{player.snowballs}<Snowflake size={12} className="text-sky-300" /></span>
-                      {prize && <span className="mt-auto max-w-full truncate pt-1 text-[8px] font-bold text-gray-400">{prize.emoji} {prize.name}</span>}
-                    </article>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-black/15 px-3 py-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-200/10 text-xl">❄️</span>
-                <span className="min-w-0"><span className="block text-xs font-extrabold text-white">Займи первое место</span><span className="mt-0.5 block text-[10px] text-gray-500">Пока никто не набрал снежки</span></span>
-              </div>
-            )}
+            <div className="grid grid-cols-3 gap-2">
+              {Array.from({ length: 3 }, (_, index) => {
+                const place = index + 1
+                const player = event.leaderboard.find((entry) => entry.rank === place)
+                const prize = event.prizes.find((entry) => entry.place === place)
+                return (
+                  <article key={place} className={`relative flex min-h-[164px] min-w-0 flex-col items-center overflow-hidden rounded-2xl border p-2 text-center ${place === 1 ? 'border-amber-200/30 bg-[linear-gradient(155deg,rgba(108,77,28,.22),rgba(22,26,39,.94))]' : 'border-sky-100/10 bg-white/[0.035]'}`}>
+                    <span className="absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-md bg-white/[0.06] text-[9px] font-black text-gray-400">{place === 1 ? <Crown size={11} /> : place === 2 ? <Medal size={11} /> : <Trophy size={10} />}</span>
+                    {player?.photoUrl ? (
+                      <img src={player.photoUrl} alt="" className="mt-1 h-9 w-9 rounded-full border border-white/10 object-cover" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-sky-100/20 bg-sky-200/[0.08] text-lg font-black text-sky-100">?</span>
+                    )}
+                    <span className="mt-1.5 max-w-full truncate text-[9px] font-extrabold text-white">{player ? (player.username ? `@${player.username}` : player.firstName) : 'Место свободно'}</span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[10px] font-black tabular-nums text-white">{player?.snowballs ?? '—'}{player && <Snowflake size={11} className="text-sky-300" />}</span>
+                    {prize && (
+                      <>
+                        <span className="my-1 h-px w-full bg-white/[0.06]" />
+                        <img
+                          src={prizeImage(prize.name, prize.emoji, prize.kind === 'NFT' ? 'NFT' : 'BALANCE')}
+                          alt={prize.name}
+                          className="h-11 w-11 object-contain drop-shadow-[0_4px_10px_rgba(125,211,252,.18)]"
+                          loading="lazy"
+                          onError={(imageEvent) => {
+                            if (imageEvent.currentTarget.src !== FALLBACK_PRIZE_IMAGE) {
+                              imageEvent.currentTarget.src = FALLBACK_PRIZE_IMAGE
+                            }
+                          }}
+                        />
+                        <span className="mt-auto max-w-full truncate text-[8px] font-bold text-gray-300">{prize.name}</span>
+                      </>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
           </section>
 
           <div className="relative overflow-hidden rounded-3xl border border-sky-200/20 bg-[radial-gradient(ellipse_at_top_right,rgba(76,167,255,.2),transparent_55%),linear-gradient(145deg,rgba(21,31,55,.96),rgba(16,13,31,.98))] p-3.5 shadow-[0_16px_45px_rgba(30,70,140,.13)]">
