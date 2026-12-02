@@ -58,7 +58,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
   const [notice, setNotice] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
   const [rulesOpen, setRulesOpen] = useState(false)
-  const [adminPreview, setAdminPreview] = useState(false)
+  const [adminPreview, setAdminPreview] = useState(isAdmin)
   const [previewDailyClaimed, setPreviewDailyClaimed] = useState(false)
 
   const loadEvent = useCallback(async () => {
@@ -348,7 +348,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
                     ) : (
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[10px] font-extrabold text-gray-300">{player.firstName?.trim().charAt(0).toUpperCase() || '?'}</span>
                     )}
-                    <span className="min-w-0 truncate text-[11px] font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? ' · вы' : ''}</span>
+                    <span className="min-w-0 truncate text-[11px] font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? (isAdmin && adminPreview ? ' · вы · тест' : ' · вы') : ''}</span>
                     <span className="flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-white">{player.snowballs.toLocaleString('ru-RU')} <Snowflake size={12} className="text-sky-300" /></span>
                     <span className="text-right text-sm" title={prize ? `${placeLabel(player.rank)}: ${prize.name}` : 'Приз не предусмотрен'}>{prize?.emoji ?? ''}</span>
                   </div>
