@@ -4,7 +4,7 @@ import {
   useTonConnectUI,
   useTonWallet,
 } from '@tonconnect/ui-react'
-import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Star, Target, Trophy, User, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Snowflake, Star, Target, Trophy, User, Users } from 'lucide-react'
 import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, Prize, TransactionEntry } from './api/types'
 import { connectMarketPriceStream } from './api/marketPrices'
 import {
@@ -1036,6 +1036,7 @@ function App() {
         {TABS.filter((item) => item.id !== 'admin' || me?.isAdmin === true).map((item) => {
           const Icon = item.icon
           const active = tab === item.id
+          const isTournament = item.id === 'tournament'
           return (
             <button
               key={item.id}
@@ -1043,7 +1044,9 @@ function App() {
               className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-extrabold tracking-tight transition duration-150 ${
                 active
                   ? 'bg-gradient-to-b from-[#FFD700]/15 to-transparent text-[#FFD700]'
-                  : 'text-gray-400 hover:text-white'
+                  : isTournament
+                    ? 'border border-sky-300/20 bg-sky-300/[0.07] text-sky-200 shadow-[0_0_12px_rgba(56,189,248,0.08)] hover:border-sky-200/40 hover:text-white'
+                    : 'text-gray-400 hover:text-white'
               }`}
               aria-current={active ? 'page' : undefined}
               onClick={() => handleTab(item.id)}
@@ -1053,7 +1056,10 @@ function App() {
                 strokeWidth={active ? 2.4 : 2}
                 className={active ? 'drop-shadow-[0_0_8px_rgba(255,215,0,0.8)]' : ''}
               />
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="flex max-w-full items-center gap-0.5 truncate">
+                {item.label}
+                {isTournament && <Snowflake size={9} className={active ? 'text-[#FFD700]' : 'text-sky-300'} />}
+              </span>
             </button>
           )
         })}

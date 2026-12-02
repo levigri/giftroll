@@ -269,7 +269,7 @@ export default function TournamentPage({ isBetaMode }: TournamentPageProps) {
             <div className="mt-2.5 flex flex-col">
               {event.leaderboard.length === 0 ? (
                 <p className="mb-0 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-xs text-gray-500">Пока нет участников. Забери снежок и стань первым!</p>
-              ) : event.leaderboard.slice(0, 50).map((player) => {
+              ) : event.leaderboard.slice(0, 10).map((player) => {
                 const prize = event.prizes.find((item) => item.place === player.rank)
                 return (
                   <div key={`${player.rank}-${player.username ?? player.firstName}`} className={`grid grid-cols-[24px_30px_minmax(0,1fr)_auto_26px] items-center gap-2 border-b border-white/[0.06] py-2 last:border-b-0 ${player.isMe ? 'rounded-lg bg-sky-300/[0.07] px-1 text-sky-100' : 'text-gray-300'}`}>

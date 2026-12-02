@@ -207,7 +207,7 @@ export async function getWinterEventState(userId: bigint) {
     prisma.winterEventProgress.findMany({
       where: { snowballs: { gt: 0 } },
       orderBy: [{ snowballs: 'desc' }, { updatedAt: 'asc' }, { userId: 'asc' }],
-      take: 50,
+      take: 10,
       include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
     }),
     prisma.winterEventSettlement.findUnique({ where: { eventId: WINTER_EVENT_ID } }),
