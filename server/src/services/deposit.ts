@@ -6,6 +6,7 @@ import { prisma } from '../db/prisma.js'
 import { getGramRate, getStarsBasePriceUsd } from '../utils/rates.js'
 import { logTransaction } from './transaction.js'
 import { notifyUser } from './bot.js'
+import { recordWinterDeposit } from './winterEvent.js'
 
 /** Границы одного пополнения в ⭐. */
 export const MIN_DEPOSIT_STARS = 10
@@ -544,6 +545,7 @@ async function confirmGramsDepositInner(
 
         // Успешное пополнение от 200 ⭐ выдаёт билет на бонусный кейс.
         await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
+        await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
         const creditedGrams =
           Math.round(deposit.gramsAmount! * (1 + appliedBonusPercent / 100) * 1_000_000) /
@@ -711,6 +713,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
 
       // Успешное пополнение от 200 ⭐ выдаёт билет на бонусный кейс.
       await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
+      await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
       // История операций: зачисление пополнения через Telegram Stars.
       await logTransaction(

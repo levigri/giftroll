@@ -26,7 +26,9 @@ import type {
   TransactionEntry,
   TasksResponse,
   ClaimTaskResponse,
+  ClaimWinterDailyResponse,
   UpgraderResult,
+  WinterEventState,
 } from './types'
 import { getInitData, getStoredRefCode } from '../telegram'
 
@@ -436,6 +438,14 @@ export async function getTransactions(limit = 30): Promise<TransactionEntry[]> {
 
 export async function getTasks(): Promise<TasksResponse> {
   return request<TasksResponse>('/api/tasks')
+}
+
+export async function getWinterEvent(): Promise<WinterEventState> {
+  return request<WinterEventState>('/api/winter-event')
+}
+
+export async function claimWinterDaily(): Promise<ClaimWinterDailyResponse> {
+  return request<ClaimWinterDailyResponse>('/api/winter-event/daily-claim', { method: 'POST' })
 }
 
 export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {

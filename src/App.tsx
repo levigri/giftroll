@@ -4,7 +4,7 @@ import {
   useTonConnectUI,
   useTonWallet,
 } from '@tonconnect/ui-react'
-import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Star, Target, User, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Star, Target, Trophy, User, Users } from 'lucide-react'
 import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, Prize, TransactionEntry } from './api/types'
 import { connectMarketPriceStream } from './api/marketPrices'
 import {
@@ -42,17 +42,19 @@ import ReferralPage from './pages/ReferralPage'
 import DepositPage from './pages/DepositPage'
 import TasksPage from './pages/TasksPage'
 import AdminPage from './pages/AdminPage'
+import TournamentPage from './pages/TournamentPage'
 import './App.css'
 
 /**
  * Вкладки нижней навигации.
  * 'deposit' — отдельная страница без вкладки: открывается кнопкой «Пополнить».
  */
-type TabId = 'games' | 'tasks' | 'referral' | 'inventory' | 'profile' | 'deposit' | 'admin'
+type TabId = 'games' | 'tasks' | 'tournament' | 'referral' | 'inventory' | 'profile' | 'deposit' | 'admin'
 
 const TABS: { id: TabId; icon: typeof Gamepad2; label: string }[] = [
   { id: 'games', icon: Gamepad2, label: 'Игры' },
   { id: 'tasks', icon: Target, label: 'Задания' },
+  { id: 'tournament', icon: Trophy, label: 'Турнир' },
   { id: 'referral', icon: Users, label: 'Друзья' },
   { id: 'inventory', icon: Backpack, label: 'Инвентарь' },
   { id: 'profile', icon: User, label: 'Профиль' },
@@ -769,6 +771,20 @@ function App() {
           />
         )}
 
+        {tab === 'tournament' && (
+          <TournamentPage
+            isBetaMode={me?.isBetaMode ?? false}
+            onOpenWinterCase={() => {
+              const winterCase = cases.find((caseItem) => caseItem.id === 'case-winter-2026')
+              if (!winterCase) {
+                showToastError('Новогодний кейс уже завершён')
+                return
+              }
+              handleSelectCase(winterCase, 'STARS')
+            }}
+          />
+        )}
+
         {tab === 'inventory' && (
           <InventoryModal
             variant="page"
@@ -992,7 +1008,7 @@ function App() {
             <button
               key={item.id}
               type="button"
-              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-extrabold tracking-tight transition duration-150 ${
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-extrabold tracking-tight transition duration-150 ${
                 active
                   ? 'bg-gradient-to-b from-[#FFD700]/15 to-transparent text-[#FFD700]'
                   : 'text-gray-400 hover:text-white'

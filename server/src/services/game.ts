@@ -1,6 +1,6 @@
 import type { InventoryItem } from '@prisma/client'
 import { prisma } from '../db/prisma.js'
-import { depositBonusCase, findCase, type CaseItem, type Prize } from '../data/cases.js'
+import { depositBonusCase, findCase, WINTER_CASE_ID, WINTER_EVENT_END_AT, type CaseItem, type Prize } from '../data/cases.js'
 import { pickDailyBonusPrize, pickPrize } from '../utils/prize.js'
 import { dailyBonusPrizes, type DailyBonusPrize } from '../data/dailyBonus.js'
 import { getUsername, logDrop, type DropItemType } from './drops.js'
@@ -10,6 +10,7 @@ import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
 import { isBotAccount } from '../utils/antiBot.js'
 import { logTransaction } from './transaction.js'
+import { recordWinterCaseSpend } from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -47,6 +48,9 @@ export async function openCase(
   if (!caseItem) {
     throw new GameError('CASE_NOT_FOUND', 'Кейс не найден', 404)
   }
+  if (caseItem.id === WINTER_CASE_ID && Date.now() >= WINTER_EVENT_END_AT.getTime()) {
+    throw new GameError('EVENT_ENDED', 'Новогодний турнир и кейс уже завершены', 410)
+  }
   const currencyFactor = await getCurrencyFactor(currency)
   const casePrice = starsToCurrencyAmount(caseItem.price, currency, currencyFactor)
   const result = await prisma.$transaction(
@@ -61,6 +65,9 @@ export async function openCase(
       const userRow = rows[0]
       if (!userRow) {
         throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+      }
+      if (caseItem.id === WINTER_CASE_ID && Date.now() >= WINTER_EVENT_END_AT.getTime()) {
+        throw new GameError('EVENT_ENDED', 'Новогодний турнир и кейс уже завершены', 410)
       }
 
       const currentBalance = balanceForCurrency(userRow, currency)
@@ -111,6 +118,10 @@ export async function openCase(
           isBetaMode: userRow.isBetaMode,
         },
       })
+
+      if (!userRow.isBetaMode && actualCasePrice > 0) {
+        await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price)
+      }
 
       // История операций: расход на открытие кейса.
       if (!userRow.isBetaMode) {
@@ -233,6 +244,9 @@ export async function openMultiCase(
   if (!caseItem) {
     throw new GameError('CASE_NOT_FOUND', 'Кейс не найден', 404)
   }
+  if (caseItem.id === WINTER_CASE_ID && Date.now() >= WINTER_EVENT_END_AT.getTime()) {
+    throw new GameError('EVENT_ENDED', 'Новогодний турнир и кейс уже завершены', 410)
+  }
   const currencyFactor = await getCurrencyFactor(currency)
   const nominalSpent = starsToCurrencyAmount(caseItem.price * count, currency, currencyFactor)
 
@@ -248,6 +262,9 @@ export async function openMultiCase(
       const userRow = rows[0]
       if (!userRow) {
         throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+      }
+      if (caseItem.id === WINTER_CASE_ID && Date.now() >= WINTER_EVENT_END_AT.getTime()) {
+        throw new GameError('EVENT_ENDED', 'Новогодний турнир и кейс уже завершены', 410)
       }
 
       const spent = userRow.isBetaMode ? 0 : nominalSpent
@@ -286,7 +303,7 @@ export async function openMultiCase(
           })
         }
 
-        await tx.caseOpen.create({
+        const caseOpen = await tx.caseOpen.create({
           data: {
             userId,
             caseId: caseItem.id,
@@ -300,6 +317,10 @@ export async function openMultiCase(
             isBetaMode: userRow.isBetaMode,
           },
         })
+
+        if (!userRow.isBetaMode) {
+          await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price)
+        }
 
         results.push({
           prizeId: prize.id,

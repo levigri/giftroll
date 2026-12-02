@@ -84,15 +84,24 @@ export default function CasesPage({
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoBusy, setPromoBusy] = useState(false)
   const [promoPrize, setPromoPrize] = useState<DailyBonusPrize | null>(null)
+  const [now, setNow] = useState(Date.now())
 
-  const displayCases = cases.map((item) => ({
-    ...item,
-    price: toCurrencyAmount(item.price, gameCurrency, conversionFactor),
-    prizes: item.prizes.map((prize) => ({
-      ...prize,
-      price: toCurrencyAmount(prize.price, gameCurrency, conversionFactor),
-    })),
-  }))
+  useEffect(() => {
+    if (!cases.some((item) => item.availableUntil)) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [cases])
+
+  const displayCases = cases
+    .filter((item) => !item.availableUntil || Date.parse(item.availableUntil) > now)
+    .map((item) => ({
+      ...item,
+      price: toCurrencyAmount(item.price, gameCurrency, conversionFactor),
+      prizes: item.prizes.map((prize) => ({
+        ...prize,
+        price: toCurrencyAmount(prize.price, gameCurrency, conversionFactor),
+      })),
+    }))
   const hottestPrice = displayCases.reduce((max, item) => Math.max(max, item.price), 0)
   const countdown = useCountdown(bonus.dailyAvailableAt, !bonus.dailyAvailable)
   const isBonusAvailable = me?.hasClaimedDepositBonus === false
@@ -311,6 +320,7 @@ export default function CasesPage({
             {displayCases.map((caseItem) => {
               const isHot = caseItem.price === hottestPrice && hottestPrice > 0
               const isNew = caseItem.id === 'case-neon'
+              const isWinter = caseItem.id === 'case-winter-2026'
               const bestPrize = getBestPrize(caseItem.prizes)
               const bestPrizeImg = bestPrize
                 ? prizeImage(bestPrize.name, bestPrize.emoji, bestPrize.type)
@@ -333,12 +343,19 @@ export default function CasesPage({
                     }
                   }}
                   className={`glass-card glass-card--hover group relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden p-3.5 text-center transition hover:scale-[1.02] active:scale-[0.98] ${
-                    isHot ? 'border-[#FFD700]/40 shadow-[0_0_24px_rgba(255,215,0,0.12)]' : ''
+                    isWinter
+                      ? 'border-sky-300/45 shadow-[0_0_24px_rgba(125,211,252,0.14)]'
+                      : isHot ? 'border-[#FFD700]/40 shadow-[0_0_24px_rgba(255,215,0,0.12)]' : ''
                   }`}
                 >
                   {isNew && (
                     <span className="absolute left-2 top-2 z-10 rounded-full border border-sky-400/40 bg-sky-400/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-300 shadow-[0_0_14px_rgba(56,189,248,0.2)]">
                       Новинка
+                    </span>
+                  )}
+                  {isWinter && (
+                    <span className="absolute left-2 top-2 z-10 rounded-full border border-sky-300/35 bg-sky-400/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
+                      До 1 января
                     </span>
                   )}
                   <div className="relative mt-1 flex h-24 w-24 items-center justify-center">

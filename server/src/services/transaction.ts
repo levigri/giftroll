@@ -16,6 +16,7 @@ export type TransactionType =
   | 'DAILY_BONUS'
   | 'REFERRAL'
   | 'TASK_REWARD'
+  | 'WINTER_TOURNAMENT'
 
 /**
  * Пишет запись в историю операций пользователя.

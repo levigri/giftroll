@@ -21,6 +21,56 @@ export interface CaseItem {
   availableUntil?: string
 }
 
+export interface WinterLeaderboardEntry {
+  rank: number
+  username: string | null
+  firstName: string
+  snowballs: number
+  isMe: boolean
+}
+
+export interface WinterEventPrize {
+  place: number
+  kind: 'NFT' | 'STARS'
+  name: string
+  emoji: string
+  price: number
+}
+
+export interface WinterEventState {
+  eventId: string
+  eventEndsAt: string
+  active: boolean
+  settled: boolean
+  current: {
+    snowballs: number
+    streakDay: number
+    hasCompletedDeposit: boolean
+    dailyClaimAvailable: boolean
+    dailyClaimLocked: boolean
+    pvpRemainderStars: number
+    caseSpendStars: number
+    nextCaseMilestoneStars: number | null
+    rank: number | null
+  }
+  leaderboard: WinterLeaderboardEntry[]
+  prizes: WinterEventPrize[]
+  results: Array<{
+    place: number
+    userId: string
+    username: string | null
+    firstName: string
+    prize: string
+  }>
+}
+
+export interface ClaimWinterDailyResponse {
+  ok: boolean
+  snowballs: number
+  streakDay: number
+  alreadyClaimed: boolean
+}
+
 export interface CasesResponse {
   cases: CaseItem[]
   /** Каталог целей апгрейдера; в дропе кейсов не участвует. */
@@ -478,7 +528,7 @@ export interface PvpHistoryEntry {
 /** Строка истории операций: amount > 0 — доход, < 0 — расход. */
 export interface TransactionEntry {
   id: string
-  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD'
+  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD' | 'WINTER_TOURNAMENT'
   amount: number
   currency: GameCurrency
   details: string | null

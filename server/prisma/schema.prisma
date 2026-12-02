@@ -59,6 +59,8 @@ model User {
   tasks        UserTask[]
   promoCodeRedemptions PromoCodeRedemption[]
   upgraderAttempts UpgraderAttempt[]
+  winterEventProgress WinterEventProgress?
+  winterEventLedger WinterEventLedger[]
 
   @@index([referredBy])
   @@map("users")
@@ -264,6 +266,46 @@ model PvpParticipant {
   @@unique([roundId, userId])
   @@index([userId])
   @@map("pvp_participants")
+}
+
+model WinterEventProgress {
+  userId              BigInt   @id
+  snowballs           Int      @default(0)
+  streakDay           Int      @default(0)
+  lastStreakDate      String?
+  caseSpendStars      Float    @default(0)
+  caseMilestoneTier   Int      @default(0)
+  pvpRemainderStars   Float    @default(0)
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([snowballs])
+  @@map("winter_event_progress")
+}
+
+model WinterEventLedger {
+  id          String   @id @default(cuid())
+  userId      BigInt
+  sourceType  String
+  sourceId    String
+  snowballs   Int      @default(0)
+  starsAmount Float    @default(0)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId])
+  @@index([userId, createdAt])
+  @@map("winter_event_ledger")
+}
+
+model WinterEventSettlement {
+  eventId   String   @id
+  results   String   @default("[]")
+  settledAt DateTime @default(now())
+
+  @@map("winter_event_settlements")
 }
 
 // История всех изменений баланса: пополнения, траты в играх, выигрыши, бонусы.

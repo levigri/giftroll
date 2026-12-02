@@ -10,6 +10,7 @@ import {
 } from './deposit.js'
 import { getStarsBasePriceUsd } from '../utils/rates.js'
 import { notifyUser } from './bot.js'
+import { recordWinterDeposit } from './winterEvent.js'
 
 /** Crypto Pay API (официальный бот @CryptoBot). */
 const CRYPTO_PAY_API_URL = 'https://pay.crypt.bot/api'
@@ -199,6 +200,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
     })
 
     await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
+    await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
     // История операций хранит USD-эквивалент, а не пополняет Stars-баланс.
     await tx.transaction.create({

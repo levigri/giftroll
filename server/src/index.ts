@@ -27,6 +27,9 @@ import { initUserbot, stopUserbot } from './services/userbot.js'
 import { notifyDailyBonusReady } from './services/bot.js'
 import { checkNicknameTask } from './services/nickname.js'
 import { getPriceSnapshot, startPricePoller, stopPricePoller, subscribePriceUpdates } from './services/pricePoller.js'
+import { settleWinterEventIfDue } from './services/winterEvent.js'
+import { WINTER_EVENT_END_AT } from './data/cases.js'
+import { winterEventRoutes } from './routes/winterEvent.js'
 
 const DAILY_REMINDER_INTERVAL_MS = 30 * 60 * 1000
 const DAILY_REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -34,12 +37,15 @@ const DAILY_REMINDER_BATCH_LIMIT = 500
 const DAILY_REMINDER_DELAY_MS = 50
 const NICKNAME_SWEEP_INTERVAL_MS = 30 * 60 * 1000
 const NFT_WITHDRAWAL_RETRY_INTERVAL_MS = 5 * 60 * 1000
+const WINTER_EVENT_SETTLEMENT_INTERVAL_MS = 60 * 1000
 
 let reminderRunning = false
 let reminderTimer: ReturnType<typeof setInterval> | undefined
 let nicknameSweepRunning = false
 let nicknameSweepTimer: ReturnType<typeof setInterval> | undefined
 let withdrawalRetryTimer: ReturnType<typeof setInterval> | undefined
+let winterEventSettlementTimer: ReturnType<typeof setInterval> | undefined
+let winterEventSettlementTimeout: ReturnType<typeof setTimeout> | undefined
 let lastNicknameSweepDay: string | null = null
 
 function todayUtcString(): string {
@@ -186,6 +192,7 @@ await fastify.register(telegramRoutes)
 await fastify.register(supportRoutes)
 await fastify.register(referralRoutes)
 await fastify.register(tasksRoutes)
+await fastify.register(winterEventRoutes)
 await fastify.register(devRoutes)
 
 // Отключение от БД при остановке сервера
@@ -193,6 +200,8 @@ fastify.addHook('onClose', async () => {
   if (reminderTimer) clearInterval(reminderTimer)
   if (nicknameSweepTimer) clearInterval(nicknameSweepTimer)
   if (withdrawalRetryTimer) clearInterval(withdrawalRetryTimer)
+  if (winterEventSettlementTimer) clearInterval(winterEventSettlementTimer)
+  if (winterEventSettlementTimeout) clearTimeout(winterEventSettlementTimeout)
   stopPricePoller()
   await stopUserbot()
   await prisma.$disconnect()
@@ -238,6 +247,16 @@ const start = async () => {
   // Автоотправка NFT отключена (вывод обрабатывается вручную админом)
   // void retryPendingWithdrawals().catch(...)
   startPricePoller()
+
+  void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))
+  winterEventSettlementTimeout = setTimeout(() => {
+    void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))
+  }, Math.max(0, WINTER_EVENT_END_AT.getTime() - Date.now()))
+  winterEventSettlementTimeout.unref()
+  winterEventSettlementTimer = setInterval(() => {
+    void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))
+  }, WINTER_EVENT_SETTLEMENT_INTERVAL_MS)
+  winterEventSettlementTimer.unref()
 
   if (supportBot && env.WEBHOOK_URL) {
     const ok = await setupSupportWebhook(env.WEBHOOK_URL)

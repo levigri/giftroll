@@ -4,6 +4,7 @@ import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 import { processWagering } from './deposit.js'
 import { logTransaction } from './transaction.js'
+import { recordWinterPvpProfit } from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -523,6 +524,12 @@ function pickWinner(participants: PvpParticipant[], totalStars: number): PvpPart
  * и начисление выплаты. Повторный вызов для завершённого раунда безопасен.
  */
 export async function performSpin(roundId: string): Promise<PvpSpinResult> {
+  const roundPreview = await prisma.pvpRound.findUnique({ where: { id: roundId } })
+  if (!roundPreview) throw new GameError('ROUND_NOT_FOUND', 'Раунд не найден', 404)
+  const currencyFactor = roundPreview.status === 'finished'
+    ? 1
+    : await getCurrencyFactor(roundPreview.currency as GameCurrency)
+
   const result = await prisma.$transaction(
     async (tx) => {
       await lockLobby(tx)
@@ -610,7 +617,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
       if (!winner.isBot) {
         const winnerUser = await tx.user.findUnique({
           where: { id: winner.userId },
-          select: { balance: true, gramBalance: true, cryptoBalance: true },
+          select: { balance: true, gramBalance: true, cryptoBalance: true, isBetaMode: true },
         })
         if (!winnerUser) throw new GameError('USER_NOT_FOUND', 'Победитель не найден', 404)
         await tx.user.update({
@@ -627,6 +634,12 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
           tx,
           currency,
         )
+
+        if (!winnerUser.isBetaMode && !participants.some((participant) => participant.isBot)) {
+          const netProfit = Math.max(0, payoutStars - winner.stars)
+          const profitInStars = currencyToStarsAmount(netProfit, currencyFactor)
+          await recordWinterPvpProfit(tx, winner.userId, roundId, profitInStars)
+        }
       }
 
       return {

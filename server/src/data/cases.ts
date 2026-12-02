@@ -20,7 +20,28 @@ export interface CaseItem {
   prizes: Prize[]
 }
 
+export const WINTER_CASE_ID = 'case-winter-2026'
+export const WINTER_EVENT_END_AT = new Date('2026-12-31T19:00:00.000Z')
+
 export const allCases: CaseItem[] = [
+  {
+    id: WINTER_CASE_ID,
+    name: 'Новогодний',
+    price: 300,
+    currency: 'STARS',
+    emoji: '❄️',
+    prizes: [
+      { id: 'winter-50', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 24.56 },
+      { id: 'winter-100', name: '+100', emoji: '⭐', type: 'BALANCE', price: 100, chance: 18.86 },
+      { id: 'winter-200', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 16.01 },
+      { id: 'winter-xmas-stocking', name: 'Xmas Stocking', emoji: '🎅', type: 'NFT', price: 350, chance: 11.74 },
+      { id: 'winter-winter-wreath', name: 'Winter Wreath', emoji: '🎄', type: 'NFT', price: 410, chance: 8.90 },
+      { id: 'winter-snow-mittens', name: 'Snow Mittens', emoji: '🧤', type: 'NFT', price: 500, chance: 6.76 },
+      { id: 'winter-snow-globe', name: 'Snow Globe', emoji: '🔮', type: 'NFT', price: 534, chance: 5.34 },
+      { id: 'winter-sleigh-bell', name: 'Sleigh Bell', emoji: '🔔', type: 'NFT', price: 712, chance: 4.27 },
+      { id: 'winter-jingle-bells', name: 'Jingle Bells', emoji: '🛎️', type: 'NFT', price: 942, chance: 3.56 },
+    ],
+  },
   // Неоновый дроп — 199 STARS. RTP повторяет текущие параметры «Охотника».
   {
     id: 'case-neon',
