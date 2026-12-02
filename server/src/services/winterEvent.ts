@@ -209,17 +209,25 @@ export async function claimWinterDaily(userId: bigint): Promise<{
 export async function getWinterEventState(userId: bigint) {
   const adminExcluded = isWinterEventAdmin(userId)
   const publicUserFilter = env.ADMIN_ID !== undefined ? { userId: { not: env.ADMIN_ID } } : {}
-  const [progress, leaderboardRows, settlement, completedDepositCount, participantCount] = await Promise.all([
-    adminExcluded ? Promise.resolve(null) : prisma.winterEventProgress.findUnique({ where: { userId } }),
+  const leaderboardUserFilter = adminExcluded ? {} : publicUserFilter
+  const [progress, leaderboardRows, settlement, completedDepositCount, participantCount, adminUser] = await Promise.all([
+    prisma.winterEventProgress.findUnique({
+      where: { userId },
+      include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
+    }),
     prisma.winterEventProgress.findMany({
-      where: { snowballs: { gt: 0 }, ...publicUserFilter },
+      where: { snowballs: { gt: 0 }, ...leaderboardUserFilter },
       orderBy: [{ snowballs: 'desc' }, { updatedAt: 'asc' }, { userId: 'asc' }],
       take: 10,
       include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
     }),
     prisma.winterEventSettlement.findUnique({ where: { eventId: WINTER_EVENT_ID } }),
-    adminExcluded ? Promise.resolve(0) : prisma.deposit.count({ where: { userId, status: 'completed' } }),
+    prisma.deposit.count({ where: { userId, status: 'completed' } }),
     prisma.winterEventProgress.count({ where: { snowballs: { gt: 0 }, ...publicUserFilter } }),
+    adminExcluded ? prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, firstName: true, photoUrl: true },
+    }) : Promise.resolve(null),
   ])
   const hasCompletedDeposit = completedDepositCount > 0
   const leaderboard = leaderboardRows.map((row, index) => ({
@@ -235,7 +243,7 @@ export async function getWinterEventState(userId: bigint) {
   const rank = progress && progress.snowballs > 0
     ? (await prisma.winterEventProgress.count({
         where: {
-          ...publicUserFilter,
+          ...leaderboardUserFilter,
           OR: [
             { snowballs: { gt: progress.snowballs } },
             { snowballs: progress.snowballs, updatedAt: { lt: progress.updatedAt } },
@@ -244,6 +252,16 @@ export async function getWinterEventState(userId: bigint) {
         },
       })) + 1
     : null
+  if (adminExcluded && !leaderboard.some((entry) => entry.isMe)) {
+    leaderboard.push({
+      rank: rank ?? participantCount + 1,
+      username: progress?.user.username ?? adminUser?.username ?? null,
+      firstName: progress?.user.firstName ?? adminUser?.firstName ?? 'Администратор',
+      photoUrl: progress?.user.photoUrl ?? adminUser?.photoUrl ?? null,
+      snowballs: progress?.snowballs ?? 0,
+      isMe: true,
+    })
+  }
   const streakIsCurrent = progress?.lastStreakDate === today || progress?.lastStreakDate === yesterday
   let results: unknown[] = []
   if (settlement) {
