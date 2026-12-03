@@ -8,7 +8,6 @@ import { processWagering } from './deposit.js'
 import { findActiveDepositLock } from './depositLock.js'
 import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
-import { isBotAccount } from '../utils/antiBot.js'
 import { logTransaction } from './transaction.js'
 import { recordWinterCaseSpend } from './winterEvent.js'
 import {
@@ -380,8 +379,6 @@ export async function claimDaily(userId: bigint): Promise<{
   }
 
   const now = new Date()
-  const isSuspiciousAccount = await isBotAccount(userId)
-
   const result = await prisma.$transaction(
     async (tx) => {
       const rows = await tx.$queryRaw<{ id: bigint; balance: number; isBetaMode: boolean }[]>`
@@ -411,13 +408,11 @@ export async function claimDaily(userId: bigint): Promise<{
         streak = elapsed > TWO_DAYS_MS ? 1 : existing.streak + 1
       }
 
-      // Первый ежедневный бонус остаётся по обычной логике. Пока игрок не пополнял баланс,
-      // каждый следующий ежедневный бонус гарантированно составляет 0.5 ⭐.
-      const prize = existing && completedDeposits === 0
+      // До первого успешного пополнения любой ежедневный бонус, включая первый,
+      // гарантированно составляет 0.5 ⭐.
+      const prize = completedDeposits === 0
         ? { id: 'db-half', label: '0.5', emoji: '⭐', amount: 0.5, chance: 100, type: 'BALANCE' as const }
-        : isSuspiciousAccount
-          ? { id: 'db-1', label: '1', emoji: '⭐', amount: 1, chance: 100, type: 'BALANCE' as const }
-          : pickDailyBonusPrize(dailyBonusPrizes)
+        : pickDailyBonusPrize(dailyBonusPrizes)
 
       const nextBalance = userRow.balance + prize.amount
 

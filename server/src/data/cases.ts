@@ -31,7 +31,7 @@ export const allCases: CaseItem[] = [
     currency: 'STARS',
     emoji: '❄️',
     prizes: [
-      { id: 'winter-50', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 24.56 },
+      { id: 'winter-50', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 25.568206 },
       { id: 'winter-100', name: '+100', emoji: '⭐', type: 'BALANCE', price: 100, chance: 18.86 },
       { id: 'winter-200', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 16.01 },
       { id: 'winter-xmas-stocking', name: 'Xmas Stocking', emoji: '🎅', type: 'NFT', price: 350, chance: 11.74 },
@@ -39,10 +39,10 @@ export const allCases: CaseItem[] = [
       { id: 'winter-snow-mittens', name: 'Snow Mittens', emoji: '🧤', type: 'NFT', price: 500, chance: 6.76 },
       { id: 'winter-snow-globe', name: 'Snow Globe', emoji: '🔮', type: 'NFT', price: 534, chance: 5.34 },
       { id: 'winter-sleigh-bell', name: 'Sleigh Bell', emoji: '🔔', type: 'NFT', price: 712, chance: 4.27 },
-      { id: 'winter-jingle-bells', name: 'Jingle Bells', emoji: '🛎️', type: 'NFT', price: 942, chance: 3.56 },
+      { id: 'winter-jingle-bells', name: 'Jingle Bells', emoji: '🛎️', type: 'NFT', price: 942, chance: 2.551794 },
     ],
   },
-  // Неоновый дроп — 199 STARS. RTP повторяет текущие параметры «Охотника».
+  // Неоновый дроп — 199 STARS, RTP 86%.
   {
     id: 'case-neon',
     name: 'Неоновый дроп',
@@ -50,14 +50,14 @@ export const allCases: CaseItem[] = [
     currency: 'STARS',
     emoji: '🌃',
     prizes: [
-      { id: 'case-neon-1', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 35.340722 },
+      { id: 'case-neon-1', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 35.408504 },
       { id: 'case-neon-2', name: '+100', emoji: '⭐', type: 'BALANCE', price: 100, chance: 25.37 },
       { id: 'case-neon-3', name: '+150', emoji: '⭐', type: 'BALANCE', price: 150, chance: 15 },
       { id: 'case-neon-4', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 10 },
       { id: 'case-neon-xmas-stocking', name: 'Xmas Stocking', emoji: '🎅', type: 'NFT', price: 350, chance: 8 },
       { id: 'case-neon-ice-cream', name: 'Ice Cream', emoji: '🍦', type: 'NFT', price: 364, chance: 4 },
       { id: 'case-neon-love-potion', name: 'Love Potion', emoji: '🧪', type: 'NFT', price: 1_480, chance: 1.71 },
-      { id: 'case-neon-genie-lamp', name: 'Genie Lamp', emoji: '🪔', type: 'NFT', price: 3_460, chance: 0.579278 },
+      { id: 'case-neon-genie-lamp', name: 'Genie Lamp', emoji: '🪔', type: 'NFT', price: 3_460, chance: 0.511496 },
       { id: 'case-neon-low-rider', name: 'Low Rider', emoji: '🚘', type: 'NFT', price: 5_770, chance: 0 },
     ],
   },
@@ -70,12 +70,12 @@ export const allCases: CaseItem[] = [
     currency: 'STARS',
     emoji: '🎁',
     prizes: [
-      { id: 'case-start-1', name: '+5', emoji: '⭐', type: 'BALANCE', price: 5, chance: 39.20 },
+      { id: 'case-start-1', name: '+5', emoji: '⭐', type: 'BALANCE', price: 5, chance: 39.507692 },
       { id: 'case-start-2', name: '+10', emoji: '⭐', type: 'BALANCE', price: 10, chance: 30.00 },
       { id: 'case-start-3', name: '+20', emoji: '⭐', type: 'BALANCE', price: 20, chance: 20.00 },
       { id: 'case-start-4', name: '+50', emoji: '⭐', type: 'BALANCE', price: 50, chance: 6.50 },
       { id: 'case-start-5', name: '+100', emoji: '⭐', type: 'BALANCE', price: 100, chance: 3.01 },
-      { id: 'case-start-6', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 1.29 },
+      { id: 'case-start-6', name: '+200', emoji: '⭐', type: 'BALANCE', price: 200, chance: 0.982308 },
     ],
   },
 

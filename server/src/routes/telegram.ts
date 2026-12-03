@@ -50,10 +50,16 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     await ctx.reply('Создание рассылки отменено.')
   })
 
-  bot.on('message:text', async (ctx) => {
-    if (!isAdmin(ctx.from?.id) || !broadcastState) return
+  bot.on('message:text', async (ctx, next) => {
+    if (!isAdmin(ctx.from?.id) || !broadcastState) {
+      await next()
+      return
+    }
     const messageText = ctx.message.text.trim()
-    if (messageText.startsWith('/')) return
+    if (messageText.startsWith('/')) {
+      await next()
+      return
+    }
 
     if (broadcastState.stage === 'awaiting_text') {
       if (!messageText) return
