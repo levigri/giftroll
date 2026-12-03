@@ -1032,7 +1032,7 @@ function App() {
       </main>
 
       <nav
-        className="fixed bottom-0 left-1/2 z-[900] flex w-full max-w-[430px] -translate-x-1/2 gap-1 border-t border-white/10 bg-[#0B0C10]/90 px-2 pb-[calc(8px+env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl"
+        className="fixed bottom-[calc(8px+env(safe-area-inset-bottom))] left-1/2 z-[900] flex w-[calc(100%-16px)] max-w-[414px] -translate-x-1/2 items-stretch gap-0.5 rounded-[26px] border border-white/10 bg-[#17131f]/95 px-1.5 py-2 shadow-[0_12px_38px_rgba(0,0,0,0.5)] backdrop-blur-xl"
         aria-label="Навигация"
       >
         {TABS.filter((item) => item.id !== 'admin' || me?.isAdmin === true).map((item) => {
@@ -1043,24 +1043,20 @@ function App() {
             <button
               key={item.id}
               type="button"
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-extrabold tracking-tight transition duration-150 ${
-                active
-                  ? 'bg-gradient-to-b from-[#FFD700]/15 to-transparent text-[#FFD700]'
-                  : isTournament
-                    ? 'border border-sky-300/20 bg-sky-300/[0.07] text-sky-200 shadow-[0_0_12px_rgba(56,189,248,0.08)] hover:border-sky-200/40 hover:text-white'
-                    : 'text-gray-400 hover:text-white'
-              }`}
+              className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-0.5 text-[9px] font-extrabold tracking-tight transition-colors duration-150 ${active ? 'text-white' : 'text-gray-400 hover:text-gray-100'}`}
               aria-current={active ? 'page' : undefined}
               onClick={() => handleTab(item.id)}
             >
-              <Icon
-                size={20}
-                strokeWidth={active ? 2.4 : 2}
-                className={active ? 'drop-shadow-[0_0_8px_rgba(255,215,0,0.8)]' : ''}
-              />
-              <span className="flex max-w-full items-center gap-0.5 truncate">
+              <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${active ? '-translate-y-1.5 scale-105 bg-gradient-to-br from-[#FFE866] via-[#FFD700] to-[#FFA500] text-[#1a1400] shadow-[0_4px_18px_rgba(255,190,0,0.45)] ring-1 ring-white/25' : isTournament ? 'text-sky-200' : 'text-gray-400'}`}>
+                <Icon size={19} strokeWidth={active ? 2.5 : 2} />
+                {isTournament && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#17131f] bg-[#8A2BE2] text-white shadow-[0_0_10px_rgba(138,43,226,0.55)]">
+                    <Snowflake size={9} />
+                  </span>
+                )}
+              </span>
+              <span className={`block max-w-full truncate leading-none ${active ? 'text-white' : isTournament ? 'text-sky-200/80' : 'text-gray-400'}`}>
                 {item.label}
-                {isTournament && <Snowflake size={9} className={active ? 'text-[#FFD700]' : 'text-sky-300'} />}
               </span>
             </button>
           )
