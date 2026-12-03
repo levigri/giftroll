@@ -8,7 +8,6 @@ import { FALLBACK_PRIZE_IMAGE, prizeImage } from '../utils/assets'
 interface TournamentPageProps {
   isBetaMode: boolean
   isAdmin: boolean
-  adminProfile: { username: string | null; firstName: string; photoUrl: string | null } | null
 }
 
 interface Countdown {
@@ -50,7 +49,7 @@ function placeLabel(place: number): string {
   return `${place} место`
 }
 
-export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: TournamentPageProps) {
+export default function TournamentPage({ isBetaMode, isAdmin }: TournamentPageProps) {
   const [event, setEvent] = useState<WinterEventState | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -118,25 +117,12 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
   const active = event?.active !== false && countdown.days + countdown.hours + countdown.minutes + countdown.seconds > 0
   const previewSnowballs = previewDailyClaimed ? 102 : 98
   const displayLeaderboard = isAdmin && adminPreview
-    ? ADMIN_PREVIEW_LEADERBOARD.map((entry) => entry.rank === 4
-      ? {
-          ...entry,
-          username: adminProfile?.username ?? null,
-          firstName: adminProfile?.firstName ?? 'Вы (тест)',
-          photoUrl: adminProfile?.photoUrl,
-          snowballs: previewSnowballs,
-          isMe: true,
-        }
-      : { ...entry, isMe: false })
+    ? ADMIN_PREVIEW_LEADERBOARD
     : event?.leaderboard ?? []
   const displayParticipantCount = isAdmin && adminPreview
     ? ADMIN_PREVIEW_LEADERBOARD.length
     : event?.participantCount ?? event?.leaderboard.length ?? 0
   const visibleLeaderboard = displayLeaderboard.slice(0, 10)
-  const privateAdminEntry = isAdmin && !adminPreview
-    ? displayLeaderboard.find((entry) => entry.isMe && entry.rank > 10)
-    : undefined
-  if (privateAdminEntry) visibleLeaderboard.push(privateAdminEntry)
 
   return (
     <section className="flex flex-col gap-3.5 pb-4">
@@ -162,8 +148,8 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
         <section className="rounded-2xl border border-violet-300/20 bg-violet-400/[0.06] p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="m-0 text-xs font-extrabold text-violet-100">Тестовый предпросмотр</p>
-              <p className="mb-0 mt-1 text-[10px] leading-snug text-violet-100/55">Вымышленные участники видны только в вашей админ-сессии и не влияют на турнир.</p>
+              <p className="m-0 text-xs font-extrabold text-violet-100">Личный режим администратора</p>
+              <p className="mb-0 mt-1 text-[10px] leading-snug text-violet-100/55">Ваши снежки видны только вам. Вы вне общего топа и не участвуете в выдаче призов.</p>
             </div>
             <button
               type="button"
@@ -276,7 +262,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             <div className="glass-card border-sky-300/15 p-3.5">
               <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/65"><Snowflake size={13} /> Мои снежки</p>
               <p className="mb-0 mt-1 text-3xl font-black tabular-nums text-white">{isAdmin && adminPreview ? previewSnowballs : event.current.snowballs}</p>
-              <p className="mb-0 mt-1 text-[10px] text-gray-500">{isAdmin && adminPreview ? 'Тестовое место: 4' : event.current.rank ? `Место в рейтинге: ${event.current.rank}` : 'Пока нет места в рейтинге'}</p>
+              <p className="mb-0 mt-1 text-[10px] text-gray-500">{isAdmin && !adminPreview ? 'Личный счёт · вне общего топа' : event.current.rank ? `Место в рейтинге: ${event.current.rank}` : 'Пока нет места в рейтинге'}</p>
               <p className="mb-0 mt-1 text-[9px] text-sky-100/45">
                 Кейсы: {(isAdmin && adminPreview ? 700 : event.current.caseSpendStars).toLocaleString('ru-RU')} / {isAdmin && adminPreview ? '1 000' : event.current.nextCaseMilestoneStars?.toLocaleString('ru-RU') ?? '—'} ⭐
               </p>
@@ -285,10 +271,12 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
               <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/65"><CalendarDays size={13} /> Ежедневная серия</p>
               <p className="mb-0 mt-1 text-3xl font-black tabular-nums text-white">{isAdmin && adminPreview ? (previewDailyClaimed ? 4 : 3) : event.current.streakDay}<span className="ml-1 text-sm text-gray-500">/ 5</span></p>
               <p className="mb-0 mt-1 text-[10px] leading-snug text-gray-500">
-                {isAdmin && adminPreview
-                  ? previewDailyClaimed ? 'В демо-серии уже получено 4 снежка.' : 'Тестовая серия доступна: нажмите кнопку ниже.'
-                  : isAdmin
-                    ? 'Аккаунт администратора не участвует в турнире.'
+                {isAdmin && !adminPreview
+                  ? !event.current.hasCompletedDeposit
+                    ? 'Пополните баланс один раз на любую сумму, чтобы получать снежки за стрик.'
+                    : 'Личный стрик доступен вам; снежки не попадут в общий топ и призовой зачёт.'
+                  : isAdmin && adminPreview
+                    ? previewDailyClaimed ? 'В демо-серии уже получено 4 снежка.' : 'Тестовая серия доступна: нажмите кнопку ниже.'
                     : !event.current.hasCompletedDeposit
                   ? 'Пополните баланс один раз на любую сумму, чтобы получать снежки за стрик.'
                   : event.current.dailyClaimAvailable
@@ -302,7 +290,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             <button
               type="button"
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/35 bg-gradient-to-r from-sky-200 to-blue-300 px-4 py-3 text-sm font-black text-[#101827] shadow-[0_8px_28px_rgba(95,174,255,.18)] transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isAdmin ? !adminPreview || previewDailyClaimed || busy : !event.current.dailyClaimAvailable || busy || isBetaMode}
+              disabled={isAdmin && adminPreview ? previewDailyClaimed || busy : !event.current.dailyClaimAvailable || busy || isBetaMode}
               onClick={() => void handleDailyClaim()}
             >
               {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Snowflake size={17} />}
@@ -310,8 +298,6 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
                 ? 'Зачисляем…'
                 : isAdmin && adminPreview
                   ? previewDailyClaimed ? 'Тестовый снежок получен' : 'Проверить получение снежка'
-                  : isAdmin
-                    ? 'Администратор не участвует'
                     : !event.current.hasCompletedDeposit
                   ? 'Пополните баланс для стрика'
                   : event.current.dailyClaimAvailable
@@ -353,7 +339,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
                     ) : (
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[10px] font-extrabold text-gray-300">{player.firstName?.trim().charAt(0).toUpperCase() || '?'}</span>
                     )}
-                    <span className="min-w-0 truncate text-[11px] font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? (isAdmin && adminPreview ? ' · вы · тест' : ' · вы') : ''}</span>
+                    <span className="min-w-0 truncate text-[11px] font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? ' · вы' : ''}</span>
                     <span className="flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-white">{player.snowballs.toLocaleString('ru-RU')} <Snowflake size={12} className="text-sky-300" /></span>
                     <span className="text-right text-sm" title={prize ? `${placeLabel(player.rank)}: ${prize.name}` : 'Приз не предусмотрен'}>{prize?.emoji ?? ''}</span>
                   </div>

@@ -86,7 +86,7 @@ export async function recordWinterDeposit(
   depositId: string,
   paidStarsEquivalent: number,
 ): Promise<void> {
-  if (isWinterEventAdmin(userId) || !isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return
+  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return
 
   await lockProgress(tx, userId)
   if (await hasLedgerEntry(tx, userId, 'DEPOSIT', depositId)) return
@@ -110,7 +110,7 @@ export async function recordWinterCaseSpend(
   caseOpenId: string,
   paidStarsEquivalent: number,
 ): Promise<void> {
-  if (isWinterEventAdmin(userId) || !isWinterEventActive() || paidStarsEquivalent <= 0) return
+  if (!isWinterEventActive() || paidStarsEquivalent <= 0) return
 
   const progress = await lockProgress(tx, userId)
   if (await hasLedgerEntry(tx, userId, 'CASE', caseOpenId)) return
@@ -146,7 +146,7 @@ export async function recordWinterPvpProfit(
   roundId: string,
   profitStars: number,
 ): Promise<void> {
-  if (isWinterEventAdmin(userId) || !isWinterEventActive() || !Number.isFinite(profitStars) || profitStars <= 0) return
+  if (!isWinterEventActive() || !Number.isFinite(profitStars) || profitStars <= 0) return
 
   const progress = await lockProgress(tx, userId)
   if (await hasLedgerEntry(tx, userId, 'PVP', roundId)) return
@@ -172,7 +172,7 @@ export async function claimWinterDaily(userId: bigint): Promise<{
   alreadyClaimed: boolean
   requiresDeposit: boolean
 }> {
-  if (isWinterEventAdmin(userId) || !isWinterEventActive()) {
+  if (!isWinterEventActive()) {
     return { snowballs: 0, streakDay: 0, alreadyClaimed: true, requiresDeposit: false }
   }
 
@@ -209,14 +209,10 @@ export async function claimWinterDaily(userId: bigint): Promise<{
 export async function getWinterEventState(userId: bigint) {
   const adminExcluded = isWinterEventAdmin(userId)
   const publicUserFilter = env.ADMIN_ID !== undefined ? { userId: { not: env.ADMIN_ID } } : {}
-  const leaderboardUserFilter = adminExcluded ? {} : publicUserFilter
-  const [progress, leaderboardRows, settlement, completedDepositCount, participantCount, adminUser] = await Promise.all([
-    prisma.winterEventProgress.findUnique({
-      where: { userId },
-      include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
-    }),
+  const [progress, leaderboardRows, settlement, completedDepositCount, participantCount] = await Promise.all([
+    prisma.winterEventProgress.findUnique({ where: { userId } }),
     prisma.winterEventProgress.findMany({
-      where: { snowballs: { gt: 0 }, ...leaderboardUserFilter },
+      where: { snowballs: { gt: 0 }, ...publicUserFilter },
       orderBy: [{ snowballs: 'desc' }, { updatedAt: 'asc' }, { userId: 'asc' }],
       take: 10,
       include: { user: { select: { username: true, firstName: true, photoUrl: true } } },
@@ -224,10 +220,6 @@ export async function getWinterEventState(userId: bigint) {
     prisma.winterEventSettlement.findUnique({ where: { eventId: WINTER_EVENT_ID } }),
     prisma.deposit.count({ where: { userId, status: 'completed' } }),
     prisma.winterEventProgress.count({ where: { snowballs: { gt: 0 }, ...publicUserFilter } }),
-    adminExcluded ? prisma.user.findUnique({
-      where: { id: userId },
-      select: { username: true, firstName: true, photoUrl: true },
-    }) : Promise.resolve(null),
   ])
   const hasCompletedDeposit = completedDepositCount > 0
   const leaderboard = leaderboardRows.map((row, index) => ({
@@ -240,10 +232,10 @@ export async function getWinterEventState(userId: bigint) {
   }))
   const today = eventDateString(new Date())
   const yesterday = previousDateString(today)
-  const rank = progress && progress.snowballs > 0
+  const rank = !adminExcluded && progress && progress.snowballs > 0
     ? (await prisma.winterEventProgress.count({
         where: {
-          ...leaderboardUserFilter,
+          ...publicUserFilter,
           OR: [
             { snowballs: { gt: progress.snowballs } },
             { snowballs: progress.snowballs, updatedAt: { lt: progress.updatedAt } },
@@ -252,16 +244,6 @@ export async function getWinterEventState(userId: bigint) {
         },
       })) + 1
     : null
-  if (adminExcluded && !leaderboard.some((entry) => entry.isMe)) {
-    leaderboard.push({
-      rank: rank ?? participantCount + 1,
-      username: progress?.user.username ?? adminUser?.username ?? null,
-      firstName: progress?.user.firstName ?? adminUser?.firstName ?? 'Администратор',
-      photoUrl: progress?.user.photoUrl ?? adminUser?.photoUrl ?? null,
-      snowballs: progress?.snowballs ?? 0,
-      isMe: true,
-    })
-  }
   const streakIsCurrent = progress?.lastStreakDate === today || progress?.lastStreakDate === yesterday
   let results: unknown[] = []
   if (settlement) {
@@ -284,8 +266,8 @@ export async function getWinterEventState(userId: bigint) {
       streakDay: streakIsCurrent ? progress?.streakDay ?? 0 : 0,
       hasCompletedDeposit,
       dailyClaimAvailable:
-        !adminExcluded && isWinterEventActive() && hasCompletedDeposit && progress?.lastStreakDate !== today,
-      dailyClaimLocked: !adminExcluded && isWinterEventActive() && !hasCompletedDeposit,
+        isWinterEventActive() && hasCompletedDeposit && progress?.lastStreakDate !== today,
+      dailyClaimLocked: isWinterEventActive() && !hasCompletedDeposit,
       pvpRemainderStars: progress?.pvpRemainderStars ?? 0,
       caseSpendStars: progress?.caseSpendStars ?? 0,
       nextCaseMilestoneStars: CASE_MILESTONES[progress?.caseMilestoneTier ?? 0]?.stars ?? null,

@@ -1,4 +1,5 @@
 import type { DropEvent } from '@prisma/client'
+import { env } from '../config/env.js'
 import { prisma } from '../db/prisma.js'
 
 /**
@@ -25,6 +26,8 @@ export interface LogDropParams {
  * поэтому ошибки логируются, а игра продолжается.
  */
 export async function logDrop(params: LogDropParams): Promise<void> {
+  if (env.ADMIN_ID !== undefined && params.userId === env.ADMIN_ID) return
+
   await prisma.dropEvent.create({
     data: {
       userId: params.userId,
@@ -46,9 +49,24 @@ export async function logDrop(params: LogDropParams): Promise<void> {
  * и старые записи без itemType в ленту не попадают.
  */
 export async function getFeed(limit = 30): Promise<DropEvent[]> {
+  const latestAdminDrops = env.ADMIN_ID === undefined
+    ? []
+    : await prisma.dropEvent.findMany({
+        where: {
+          userId: env.ADMIN_ID,
+          OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 2,
+        select: { id: true },
+      })
+
   return prisma.dropEvent.findMany({
     where: {
       OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
+      ...(env.ADMIN_ID !== undefined
+        ? { NOT: { userId: env.ADMIN_ID, id: { in: latestAdminDrops.map((drop) => drop.id) } } }
+        : {}),
     },
     orderBy: { createdAt: 'desc' },
     take: limit,
