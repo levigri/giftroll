@@ -4,7 +4,7 @@ import {
   useTonConnectUI,
   useTonWallet,
 } from '@tonconnect/ui-react'
-import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Snowflake, Star, Target, Trophy, User, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Snowflake, Star, Target, Trophy, User } from 'lucide-react'
 import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, Prize, TransactionEntry } from './api/types'
 import { connectMarketPriceStream } from './api/marketPrices'
 import {
@@ -48,14 +48,14 @@ import './App.css'
 /**
  * Вкладки нижней навигации.
  * 'deposit' — отдельная страница без вкладки: открывается кнопкой «Пополнить».
+ * Реферальная страница встроена в «Профиль»; старые ссылки /referral туда перенаправляются.
  */
-type TabId = 'games' | 'tasks' | 'tournament' | 'referral' | 'inventory' | 'profile' | 'deposit' | 'admin'
+type TabId = 'games' | 'tasks' | 'tournament' | 'inventory' | 'profile' | 'deposit' | 'admin'
 
 const TABS: { id: TabId; icon: typeof Gamepad2; label: string }[] = [
-  { id: 'games', icon: Gamepad2, label: 'Игры' },
   { id: 'tasks', icon: Target, label: 'Задания' },
   { id: 'tournament', icon: Trophy, label: 'Турнир' },
-  { id: 'referral', icon: Users, label: 'Друзья' },
+  { id: 'games', icon: Gamepad2, label: 'Игры' },
   { id: 'inventory', icon: Backpack, label: 'Инвентарь' },
   { id: 'profile', icon: User, label: 'Профиль' },
   { id: 'admin', icon: Shield, label: 'Админка' },
@@ -76,14 +76,17 @@ const WINTER_SNOWFLAKES = [
 ] as const
 
 /**
- * Мини-роутинг без react-router: #/deposit и #/referral,
+ * Мини-роутинг без react-router: #/deposit и устаревший #/referral,
  * плюс прямые пути /deposit и /referral, если хостинг отдаёт index.html.
  */
-function readRoute(): 'deposit' | 'referral' | null {
+function readRoute(): 'deposit' | 'profile' | null {
   try {
     const rawHash = window.location.hash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '')
-    if (rawHash === 'deposit' || rawHash === 'referral') {
-      return rawHash
+    if (rawHash === 'deposit') {
+      return 'deposit'
+    }
+    if (rawHash === 'referral') {
+      return 'profile'
     }
 
     const path = window.location.pathname.replace(/\/+$/, '')
@@ -91,7 +94,7 @@ function readRoute(): 'deposit' | 'referral' | null {
       return 'deposit'
     }
     if (path === '/referral' || path.endsWith('/referral')) {
-      return 'referral'
+      return 'profile'
     }
   } catch {
     // ignore
@@ -99,8 +102,9 @@ function readRoute(): 'deposit' | 'referral' | null {
   return null
 }
 
-function writeRoute(route: 'deposit' | 'referral' | null): void {
-  const base = `${window.location.pathname}${window.location.search}`
+function writeRoute(route: 'deposit' | null): void {
+  const basePath = window.location.pathname.replace(/\/(?:deposit|referral)\/?$/, '') || '/'
+  const base = `${basePath}${window.location.search}`
   const next = route ? `${base}#/${route}` : base
 
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` === next) {
@@ -358,7 +362,7 @@ function App() {
     }
   }, [refreshMe])
 
-  // Прямые ссылки #/deposit и #/referral и аппаратная кнопка «назад».
+  // Прямые ссылки #/deposit и прежние #/referral (теперь открывают профиль).
   useEffect(() => {
     const sync = () => {
       const route = readRoute()
@@ -366,7 +370,7 @@ function App() {
         if (route) {
           return route
         }
-        return current === 'deposit' || current === 'referral' ? 'games' : current
+        return current === 'deposit' ? 'games' : current
       })
     }
 
@@ -939,6 +943,8 @@ function App() {
                   Поддержка
                 </button>
 
+                <ReferralPage />
+
                 <section className="glass-card flex flex-col gap-2.5 p-3.5">
                   <div className="flex items-center justify-between">
                     <h3 className="m-0 text-[13px] font-extrabold uppercase tracking-wider text-gray-400">
@@ -1014,8 +1020,6 @@ function App() {
             )}
           </section>
         )}
-
-        {tab === 'referral' && <ReferralPage />}
 
         {tab === 'admin' && me?.isAdmin === true && <AdminPage />}
 
