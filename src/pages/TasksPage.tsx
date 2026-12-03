@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, LoaderCircle, Star, Target } from 'lucide-react'
-import { ApiError, claimTask, getTasks } from '../api/client'
+import { ApiError, claimTask, getTasks, markTaskVisited } from '../api/client'
 import type { TaskItem } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
@@ -110,15 +110,13 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
     setError(null)
     setNotice(null)
 
-    // Запускаем выдачу награды и сразу открываем Telegram, пока действует жест пользователя.
-    const claim = claimTask(task.id)
+    // Сохраняем переход, затем открываем Telegram в рамках того же жеста пользователя.
+    const visit = markTaskVisited(task.id)
     openTelegramLink(task.targetUrl)
 
     try {
-      const result = await claim
-      onBalanceChange(result.newBalance)
-      successFeedback()
-      setNotice(`+${result.reward} ⭐ зачислено`)
+      await visit
+      setNotice(`Переход отмечен. Вернись и нажми «Забрать +${task.reward} ⭐».`)
       await loadTasks()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
@@ -207,9 +205,9 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     <span className="inline-flex rounded-xl border border-gray-500/20 bg-white/[0.04] px-3 py-2 text-xs font-bold text-gray-500">
                       Лимит выполнений достигнут
                     </span>
-                  ) : task.type === 'bot_visit' ? (
+                  ) : task.type === 'bot_visit' && !task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleBotVisit(task)}>
-                      {busy ? 'Открываем…' : `Перейти в бота · +${task.reward} ⭐`}
+                      {busy ? 'Открываем…' : 'Открыть Astra NFT'}
                     </button>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>

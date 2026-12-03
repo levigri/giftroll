@@ -71,9 +71,14 @@ async function checkTaskCompletion(
       })
       return { completed: count > 0 }
     }
-    // Для перехода во внешний бот мы можем подтвердить только нажатие CTA в Mini App.
-    case 'bot_visit':
-      return { completed: true }
+    // Подтверждаем нажатие CTA; запуск внешнего бота GiftRoll проверить не может.
+    case 'bot_visit': {
+      const progress = await prisma.userTask.findUnique({
+        where: { userId_taskId: { userId, taskId: task.id } },
+        select: { claimed: true },
+      })
+      return { completed: progress !== null && !progress.claimed }
+    }
   }
 }
 
@@ -83,7 +88,7 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
     if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
 
     const claimedRows = await prisma.userTask.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, claimed: true },
       select: { taskId: true },
     })
     const claimedIds = new Set(claimedRows.map((row) => row.taskId))
@@ -118,6 +123,32 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   fastify.post<{ Params: { id: string } }>(
+    '/api/tasks/:id/visit',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+
+      const task = await getTaskDefinition(request.params.id)
+      if (!task) return reply.code(404).send({ error: 'Задание не найдено', code: 'TASK_NOT_FOUND' })
+      if (task.active === false) {
+        return reply.code(403).send({ error: 'Задание больше недоступно', code: 'TASK_INACTIVE' })
+      }
+      if (task.type !== 'bot_visit') {
+        return reply.code(400).send({ error: 'Для этого задания переход не нужен', code: 'TASK_ACTION_INVALID' })
+      }
+
+      await prisma.userTask.upsert({
+        where: { userId_taskId: { userId: user.id, taskId: task.id } },
+        create: { userId: user.id, taskId: task.id, claimed: false },
+        update: {},
+      })
+
+      return { ok: true }
+    },
+  )
+
+  fastify.post<{ Params: { id: string } }>(
     '/api/tasks/:id/claim',
     { preHandler: authenticateTelegram },
     async (request, reply) => {
@@ -128,6 +159,16 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
         const task = await getTaskDefinition(request.params.id)
         if (!task) throw new GameError('TASK_NOT_FOUND', 'Задание не найдено', 404)
         if (task.active === false) throw new GameError('TASK_INACTIVE', 'Задание больше недоступно', 403)
+
+        if (task.type === 'bot_visit') {
+          const progress = await prisma.userTask.findUnique({
+            where: { userId_taskId: { userId: user.id, taskId: task.id } },
+            select: { claimed: true },
+          })
+          if (progress?.claimed) {
+            throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
+          }
+        }
 
         const completion = await checkTaskCompletion(user.id, task, true)
         if (!completion.completed) {
@@ -145,13 +186,23 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             }
           }
 
-          try {
-            await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
-          } catch (err) {
-            if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
-              throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
+          if (task.type === 'bot_visit') {
+            const updatedTask = await tx.userTask.updateMany({
+              where: { userId: user.id, taskId: task.id, claimed: false },
+              data: { claimed: true, claimedAt: new Date() },
+            })
+            if (updatedTask.count !== 1) {
+              throw new GameError('ALREADY_CLAIMED', 'Награда уже получена или переход не отмечен', 400)
             }
-            throw err
+          } else {
+            try {
+              await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
+            } catch (err) {
+              if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
+                throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
+              }
+              throw err
+            }
           }
 
           const updated = await tx.user.update({

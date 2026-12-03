@@ -70,6 +70,7 @@ model UserTask {
   id        String   @id @default(cuid())
   userId    BigInt
   taskId    String
+  claimed   Boolean  @default(true)
   claimedAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

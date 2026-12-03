@@ -453,3 +453,9 @@ export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {
     method: 'POST',
   })
 }
+
+export async function markTaskVisited(taskId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}/visit`, {
+    method: 'POST',
+  })
+}

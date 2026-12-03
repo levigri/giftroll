@@ -34,7 +34,7 @@ export const tasks: TaskDefinition[] = [
   {
     id: 'task-astra-nft',
     title: 'Перейти в Astra NFT',
-    description: 'Открой бота Astra NFT по ссылке',
+    description: 'Перейди в Astra NFT, вернись и нажми «Забрать»',
     reward: 3,
     emoji: '🤖',
     type: 'bot_visit',
