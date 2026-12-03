@@ -815,6 +815,7 @@ function App() {
           <TournamentPage
             isBetaMode={me?.isBetaMode ?? false}
             isAdmin={me?.isAdmin === true}
+            adminProfile={me ? { username: me.username, firstName: me.firstName, photoUrl: me.photoUrl } : null}
           />
         )}
 

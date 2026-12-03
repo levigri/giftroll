@@ -7,13 +7,13 @@ import { logTransaction } from './transaction.js'
 
 export const WINTER_EVENT_ID = 'winter-2026'
 
-const CASE_MILESTONES = [
-  { stars: 100, totalSnowballs: 3 },
-  { stars: 250, totalSnowballs: 5 },
-  { stars: 500, totalSnowballs: 8 },
-  { stars: 1_000, totalSnowballs: 15 },
-  { stars: 2_000, totalSnowballs: 20 },
-  { stars: 5_000, totalSnowballs: 30 },
+const CASE_SNOWBALL_TIERS = [
+  { minStars: 100, snowballs: 3 },
+  { minStars: 250, snowballs: 5 },
+  { minStars: 500, snowballs: 8 },
+  { minStars: 1_000, snowballs: 15 },
+  { minStars: 2_000, snowballs: 20 },
+  { minStars: 5_000, snowballs: 30 },
 ] as const
 
 const WINTER_PRIZES = [
@@ -103,28 +103,22 @@ export async function recordWinterDeposit(
   }
 }
 
-/** Case milestones grant cumulative totals 3 / 5 / 8 / 15 / 20 / 30. */
+/** Each paid case open grants snowballs from its own Stars-equivalent price tier. */
 export async function recordWinterCaseSpend(
   tx: Prisma.TransactionClient,
   userId: bigint,
   caseOpenId: string,
   paidStarsEquivalent: number,
 ): Promise<void> {
-  if (!isWinterEventActive() || paidStarsEquivalent <= 0) return
+  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return
 
-  const progress = await lockProgress(tx, userId)
+  await lockProgress(tx, userId)
   if (await hasLedgerEntry(tx, userId, 'CASE', caseOpenId)) return
 
-  const totalSpend = progress.caseSpendStars + paidStarsEquivalent
-  let tier = progress.caseMilestoneTier
-  let nextMilestone = CASE_MILESTONES[tier]
-  while (nextMilestone && totalSpend >= nextMilestone.stars) {
-    tier += 1
-    nextMilestone = CASE_MILESTONES[tier]
-  }
-  const totalAwarded = CASE_MILESTONES[tier - 1]?.totalSnowballs ?? 0
-  const alreadyAwarded = CASE_MILESTONES[progress.caseMilestoneTier - 1]?.totalSnowballs ?? 0
-  const snowballs = totalAwarded - alreadyAwarded
+  const snowballs = CASE_SNOWBALL_TIERS.reduce(
+    (reward, tier) => (paidStarsEquivalent >= tier.minStars ? tier.snowballs : reward),
+    0,
+  )
 
   await tx.winterEventLedger.create({
     data: { userId, sourceType: 'CASE', sourceId: caseOpenId, snowballs, starsAmount: paidStarsEquivalent },
@@ -132,8 +126,7 @@ export async function recordWinterCaseSpend(
   await tx.winterEventProgress.update({
     where: { userId },
     data: {
-      caseSpendStars: totalSpend,
-      caseMilestoneTier: tier,
+      caseSpendStars: { increment: paidStarsEquivalent },
       ...(snowballs > 0 ? { snowballs: { increment: snowballs } } : {}),
     },
   })
@@ -270,7 +263,7 @@ export async function getWinterEventState(userId: bigint) {
       dailyClaimLocked: isWinterEventActive() && !hasCompletedDeposit,
       pvpRemainderStars: progress?.pvpRemainderStars ?? 0,
       caseSpendStars: progress?.caseSpendStars ?? 0,
-      nextCaseMilestoneStars: CASE_MILESTONES[progress?.caseMilestoneTier ?? 0]?.stars ?? null,
+      nextCaseMilestoneStars: null,
       rank,
     },
     leaderboard,
