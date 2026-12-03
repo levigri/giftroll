@@ -8,6 +8,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "broadcast": "tsx scripts/broadcast.ts",
+    "astra:ready": "tsx scripts/astra-ready.ts",
+    "test:astra": "tsx --test scripts/astraStartCallback.test.ts",
     "generate:session": "tsx scripts/generate-session.ts",
     "check:scripts": "tsc -p tsconfig.scripts.json",
     "prisma:generate": "prisma generate",

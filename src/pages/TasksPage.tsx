@@ -99,6 +99,38 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
     setBusyId(null)
   }
 
+  const handleBotVisit = async (task: TaskItem) => {
+    if (!task.targetUrl) {
+      setError('Ссылка на бота временно недоступна')
+      return
+    }
+
+    tapFeedback('medium')
+    setBusyId(task.id)
+    setError(null)
+    setNotice(null)
+
+    // Запускаем выдачу награды и сразу открываем Telegram, пока действует жест пользователя.
+    const claim = claimTask(task.id)
+    openTelegramLink(task.targetUrl)
+
+    try {
+      const result = await claim
+      onBalanceChange(result.newBalance)
+      successFeedback()
+      setNotice(`+${result.reward} ⭐ зачислено`)
+      await loadTasks()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
+        await loadTasks()
+      }
+      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить задание')
+      errorFeedback()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <section className="flex flex-col gap-4 pb-3">
       <header className="flex items-center justify-between gap-3 px-1 pt-1">
@@ -175,6 +207,10 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     <span className="inline-flex rounded-xl border border-gray-500/20 bg-white/[0.04] px-3 py-2 text-xs font-bold text-gray-500">
                       Лимит выполнений достигнут
                     </span>
+                  ) : task.type === 'bot_visit' ? (
+                    <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleBotVisit(task)}>
+                      {busy ? 'Открываем…' : `Перейти в бота · +${task.reward} ⭐`}
+                    </button>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
                       {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}

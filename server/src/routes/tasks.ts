@@ -71,6 +71,9 @@ async function checkTaskCompletion(
       })
       return { completed: count > 0 }
     }
+    // Для перехода во внешний бот мы можем подтвердить только нажатие CTA в Mini App.
+    case 'bot_visit':
+      return { completed: true }
   }
 }
 
@@ -107,6 +110,7 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             available,
             type: task.type,
             channelUsername: task.channelUsername ?? null,
+            targetUrl: task.targetUrl ?? null,
           }
         }),
       ),

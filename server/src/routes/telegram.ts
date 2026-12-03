@@ -5,6 +5,7 @@ import { env } from '../config/env.js'
 import { prisma } from '../db/prisma.js'
 import { authenticateTelegram } from '../middleware/auth.js'
 import { parseBody } from '../utils/validators.js'
+import { enqueueAstraStartCallback, extractAstraStartPayload } from '../services/astraPartner.js'
 import {
   DepositError,
   callTelegramApi,
@@ -203,6 +204,18 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   bot.command('start', async (ctx) => {
+    const message = ctx.message
+    if (message) {
+      const astraPayload = extractAstraStartPayload(message.text)
+      if (ctx.chat.type === 'private' && ctx.from && !ctx.from.is_bot && astraPayload) {
+        await enqueueAstraStartCallback(ctx.update.update_id, {
+          payload: astraPayload,
+          telegram_user_id: ctx.from.id,
+          started_at: message.date,
+        })
+      }
+    }
+
     const welcomeText = `👋 Добро пожаловать в GiftRoll!\n\n🎁 Открывай кейсы, собирай реальные NFT из Telegram Gifts и зарабатывай звёзды.\n\n🚨 Мультиаккаунты запрещены\n📢 Наш канал: t.me/NewsGiftRoll\n\nЖми на кнопку ниже, чтобы начать!`
     const replyMarkup = {
       inline_keyboard: [

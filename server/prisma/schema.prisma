@@ -106,6 +106,25 @@ model SupportMessage {
   @@index([userId, createdAt])
 }
 
+model AstraStartCallback {
+  id               String   @id @default(cuid())
+  telegramUpdateId Int      @unique
+  payload          String?
+  telegramUserId   BigInt?
+  startedAt        Int?
+  status           String   @default("PENDING")
+  attempts         Int      @default(0)
+  nextAttemptAt    DateTime @default(now())
+  lastHttpStatus   Int?
+  lastError        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  deliveredAt      DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@map("astra_start_callbacks")
+}
+
 model CaseOpen {
   id         String    @id @default(cuid())
   userId     BigInt
