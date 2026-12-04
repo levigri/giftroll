@@ -28,28 +28,13 @@ function openTelegramLink(url: string): void {
   }
 }
 
-function countdownUntil(value: string | null | undefined, now: number): string | null {
-  if (!value) return null
-  const seconds = Math.max(0, Math.ceil((new Date(value).getTime() - now) / 1000))
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const rest = seconds % 60
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
-}
-
 export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) {
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [now, setNow] = useState(Date.now())
   const [nicknameDetailsOpen, setNicknameDetailsOpen] = useState(false)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const loadTasks = useCallback(async () => {
     try {
@@ -181,29 +166,6 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
                     <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 30 ⭐' : `+${task.reward} ⭐`}
                   </div>
-
-                  {task.type === 'nickname_streak' && (
-                    <div className="mb-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-gray-300">
-                      {task.nicknameVerificationUnavailable ? (
-                        <span>Не удалось получить данные профиля Telegram. Попробуй проверить ещё раз чуть позже.</span>
-                      ) : task.nicknameHasProfile ? (
-                        <>
-                          <span>Имя и био подтверждены · уровень Telegram {task.telegramLevel ?? 0}</span>
-                          {task.completed ? (
-                            <span className="mt-1 block font-bold text-amber-300">
-                              Забери в течение {countdownUntil(task.rewardExpiresAt, now) ?? '10:00:00'} — потом сгорит.
-                            </span>
-                          ) : task.nextRewardAt ? (
-                            <span className="mt-1 block text-gray-400">
-                              Следующая награда через {countdownUntil(task.nextRewardAt, now) ?? '00:00:00'}. После открытия будет 10 часов на получение.
-                            </span>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span>Добавь GiftRoll в имя или фамилию и в био. После подтверждения первая награда откроется через 24 часа.</span>
-                      )}
-                    </div>
-                  )}
 
                   {task.progressTarget !== undefined && !task.completed && (
                     <div className="mb-2">

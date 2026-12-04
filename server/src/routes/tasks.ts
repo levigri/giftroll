@@ -95,7 +95,9 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
       select: { taskId: true },
     })
     const claimedIds = new Set(claimedRows.map((row) => row.taskId))
-    const availableTasks = (await getTaskDefinitions()).filter((task) => task.active !== false)
+    const availableTasks = (await getTaskDefinitions())
+      .filter((task) => task.active !== false)
+      .sort((left, right) => Number(right.id === 'task-nickname') - Number(left.id === 'task-nickname'))
 
     return {
       tasks: await Promise.all(
