@@ -22,6 +22,14 @@ export interface TaskDefinition {
 
 export const tasks: TaskDefinition[] = [
   {
+    id: 'task-nickname',
+    title: 'GiftRoll в профиле',
+    description: '',
+    reward: 3,
+    emoji: '✏️',
+    type: 'nickname_streak',
+  },
+  {
     id: 'task-channel',
     title: 'Подписка на канал',
     description: 'Подпишись на @NewsGiftRoll',
@@ -61,14 +69,6 @@ export const tasks: TaskDefinition[] = [
     emoji: '🔥',
     type: 'daily_streak_7',
     target: 7,
-  },
-  {
-    id: 'task-nickname',
-    title: 'GiftRoll в профиле',
-    description: 'Награда раз в 24 часа. После готовности есть 10 часов на получение.',
-    reward: 3,
-    emoji: '✏️',
-    type: 'nickname_streak',
   },
   {
     id: 'task-active-referral',

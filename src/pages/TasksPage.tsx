@@ -166,7 +166,9 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="m-0 truncate text-[15px] font-extrabold text-white">{task.title}</h2>
-                  <p className="mb-2 mt-1 text-xs leading-snug text-gray-400">{task.description}</p>
+                  {task.type !== 'nickname_streak' && (
+                    <p className="mb-2 mt-1 text-xs leading-snug text-gray-400">{task.description}</p>
+                  )}
                   {task.type === 'nickname_streak' && (
                     <button
                       type="button"
@@ -177,7 +179,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </button>
                   )}
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
-                    <Star size={12} fill="currentColor" /> +{task.reward} ⭐
+                    <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 30 ⭐' : `+${task.reward} ⭐`}
                   </div>
 
                   {task.type === 'nickname_streak' && (
