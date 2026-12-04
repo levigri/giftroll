@@ -275,14 +275,29 @@ export interface NicknameTaskProfile {
 }
 
 /** Reads the profile name, bio and Telegram Stars level through the configured userbot. */
-export async function getNicknameTaskProfile(userId: bigint): Promise<NicknameTaskProfile | null> {
+export async function getNicknameTaskProfile(
+  userId: bigint,
+  username?: string | null,
+): Promise<NicknameTaskProfile | null> {
   const client = userbot
   if (!client || !isUserbotStarted) return null
 
   try {
-    const fullUser = await client.getFullUser(userId.toString())
+    const normalizedUsername = username?.trim().replace(/^@/, '')
+    let fullUser: Awaited<ReturnType<TelegramClient['getFullUser']>>
+    if (normalizedUsername) {
+      try {
+        // Resolving by username gives MTProto an access hash; a bare numeric ID
+        // often cannot be resolved for a user the relayer account has never seen.
+        fullUser = await client.getFullUser(normalizedUsername)
+      } catch {
+        fullUser = await client.getFullUser(Number(userId))
+      }
+    } else {
+      fullUser = await client.getFullUser(Number(userId))
+    }
     const normalizedName = `${fullUser.firstName} ${fullUser.lastName ?? ''}`.toLocaleLowerCase('en-US')
-      const normalizedBio = (fullUser.bio ?? '').toLocaleLowerCase('en-US')
+    const normalizedBio = (fullUser.bio ?? '').toLocaleLowerCase('en-US')
     return {
       nameMatches: normalizedName.includes('giftroll'),
       bioMatches: normalizedBio.includes('giftroll'),

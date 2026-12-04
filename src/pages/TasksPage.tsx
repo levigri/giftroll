@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, LoaderCircle, Star, Target } from 'lucide-react'
+import { Check, CircleHelp, LoaderCircle, Star, Target, X } from 'lucide-react'
 import { ApiError, checkTask, claimTask, getTasks } from '../api/client'
 import type { TaskItem } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
@@ -44,6 +44,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
+  const [nicknameDetailsOpen, setNicknameDetailsOpen] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -166,6 +167,15 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                 <div className="min-w-0 flex-1">
                   <h2 className="m-0 truncate text-[15px] font-extrabold text-white">{task.title}</h2>
                   <p className="mb-2 mt-1 text-xs leading-snug text-gray-400">{task.description}</p>
+                  {task.type === 'nickname_streak' && (
+                    <button
+                      type="button"
+                      className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-sky-300"
+                      onClick={() => { tapFeedback('light'); setNicknameDetailsOpen(true) }}
+                    >
+                      <CircleHelp size={13} /> Подробнее
+                    </button>
+                  )}
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
                     <Star size={12} fill="currentColor" /> +{task.reward} ⭐
                   </div>
@@ -173,7 +183,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                   {task.type === 'nickname_streak' && (
                     <div className="mb-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-gray-300">
                       {task.nicknameVerificationUnavailable ? (
-                        <span>Проверка Telegram временно недоступна. Попробуй позже.</span>
+                        <span>Не удалось получить данные профиля Telegram. Попробуй проверить ещё раз чуть позже.</span>
                       ) : task.nicknameHasProfile ? (
                         <>
                           <span>Имя и био подтверждены · уровень Telegram {task.telegramLevel ?? 0}</span>
@@ -256,6 +266,49 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
               </article>
             )
           })}
+        </div>
+      )}
+
+      {nicknameDetailsOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center"
+          role="presentation"
+          onClick={() => setNicknameDetailsOpen(false)}
+        >
+          <section
+            className="glass-card relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="nickname-task-details-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-300"
+              aria-label="Закрыть"
+              onClick={() => setNicknameDetailsOpen(false)}
+            >
+              <X size={18} />
+            </button>
+            <p className="mb-1 mt-0 text-[11px] font-bold uppercase tracking-[0.16em] text-sky-300">Ежедневное задание</p>
+            <h2 id="nickname-task-details-title" className="mb-4 mt-0 pr-10 text-xl font-extrabold text-white">GiftRoll в профиле</h2>
+            <div className="space-y-3 text-sm leading-relaxed text-gray-300">
+              <p className="m-0">Добавь слово <b className="text-white">GiftRoll</b> в имя или фамилию и в био Telegram. Проверка должна видеть его в обоих местах.</p>
+              <p className="m-0">Проверяем профиль раз в 24 часа. Когда награда станет доступна, забери её в течение <b className="text-amber-300">10 часов</b>. Если не успеть, она сгорит и начнётся новый 24-часовой цикл — награды не накапливаются.</p>
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+                <p className="mb-2 mt-0 font-extrabold text-white">Награда за проверку</p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 0 <b className="float-right text-[#FFD700]">3 ⭐</b></div>
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровни 1–4 <b className="float-right text-[#FFD700]">5 ⭐</b></div>
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровни 5–9 <b className="float-right text-[#FFD700]">20 ⭐</b></div>
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 10+ <b className="float-right text-[#FFD700]">30 ⭐</b></div>
+                </div>
+                <p className="mb-0 mt-2 text-[11px] text-gray-500">Уровень определяется рейтингом Telegram Stars.</p>
+              </div>
+              <p className="m-0 text-xs text-gray-500">Если убрать GiftRoll из имени, фамилии или био, прогресс сбросится и отсчёт начнётся заново после следующей успешной проверки.</p>
+            </div>
+            <button type="button" className="gold-btn mt-5 w-full py-3 text-sm" onClick={() => setNicknameDetailsOpen(false)}>Понятно</button>
+          </section>
         </div>
       )}
     </section>

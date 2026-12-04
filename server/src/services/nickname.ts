@@ -71,7 +71,8 @@ export async function checkNicknameTask(
     return stateFromProgress(progress, now, progress.streakDays > 0)
   }
 
-  const profile = await getNicknameTaskProfile(userId)
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } })
+  const profile = await getNicknameTaskProfile(userId, account?.username)
   if (!profile) {
     return stateFromProgress(
       progress ?? {

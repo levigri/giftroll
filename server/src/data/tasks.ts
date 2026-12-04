@@ -65,7 +65,7 @@ export const tasks: TaskDefinition[] = [
   {
     id: 'task-nickname',
     title: 'GiftRoll в профиле',
-    description: 'Добавь GiftRoll в имя и био. Проверяй профиль каждые 24 часа: награду нужно забрать в течение 10 часов.',
+    description: 'Награда раз в 24 часа. После готовности есть 10 часов на получение.',
     reward: 3,
     emoji: '✏️',
     type: 'nickname_streak',
