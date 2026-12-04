@@ -6,7 +6,6 @@ export type TaskType =
   | 'first_pvp'
   | 'daily_streak_7'
   | 'active_referral'
-  | 'bot_visit'
 
 export interface TaskDefinition {
   id: string
@@ -17,7 +16,6 @@ export interface TaskDefinition {
   type: TaskType
   target?: number
   channelUsername?: string | null
-  targetUrl?: string | null
   maxCompletions?: number | null
   active?: boolean
 }
@@ -30,15 +28,6 @@ export const tasks: TaskDefinition[] = [
     reward: 1,
     emoji: '📢',
     type: 'channel_subscription',
-  },
-  {
-    id: 'task-astra-nft',
-    title: 'Перейти в Astra NFT',
-    description: 'Перейди в Astra NFT, вернись и нажми «Забрать»',
-    reward: 3,
-    emoji: '🤖',
-    type: 'bot_visit',
-    targetUrl: 'https://t.me/astra_nft_app?start=ref_6869317987',
   },
   {
     id: 'task-amateur-case',
@@ -75,12 +64,11 @@ export const tasks: TaskDefinition[] = [
   },
   {
     id: 'task-nickname',
-    title: 'GiftRoll в нике',
-    description: 'Держи GiftRoll в имени профиля 7 дней подряд',
-    reward: 50,
+    title: 'GiftRoll в профиле',
+    description: 'Добавь GiftRoll в имя и био. Проверяй профиль каждые 24 часа: награду нужно забрать в течение 10 часов.',
+    reward: 3,
     emoji: '✏️',
     type: 'nickname_streak',
-    target: 7,
   },
   {
     id: 'task-active-referral',

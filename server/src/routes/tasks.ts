@@ -4,7 +4,7 @@ import { prisma } from '../db/prisma.js'
 import type { TaskDefinition } from '../data/tasks.js'
 import { checkChannelSubscription } from '../services/bot.js'
 import { getTaskDefinition, getTaskDefinitions } from '../services/taskDefinitions.js'
-import { checkNicknameTask } from '../services/nickname.js'
+import { checkNicknameTask, NICKNAME_CLAIM_WINDOW_MS, NICKNAME_REWARD_INTERVAL_MS, nicknameRewardForLevel } from '../services/nickname.js'
 import { GameError } from '../services/game.js'
 import { logTransaction } from '../services/transaction.js'
 
@@ -14,6 +14,12 @@ interface TaskCompletion {
   completed: boolean
   progressCurrent?: number
   progressTarget?: number
+  reward?: number
+  nicknameHasProfile?: boolean
+  nicknameVerificationUnavailable?: boolean
+  telegramLevel?: number | null
+  nextRewardAt?: string | null
+  rewardExpiresAt?: string | null
 }
 
 async function getDailyStreak(userId: bigint): Promise<number> {
@@ -52,11 +58,16 @@ async function checkTaskCompletion(
       }
     }
     case 'nickname_streak': {
-      const { streak } = await checkNicknameTask(userId, forceFreshNickname)
+      const nickname = await checkNicknameTask(userId, forceFreshNickname)
       return {
-        completed: streak >= 7,
-        progressCurrent: Math.min(streak, 7),
-        progressTarget: 7,
+        completed: nickname.canClaim,
+        progressCurrent: nickname.streak,
+        reward: nickname.reward,
+        nicknameHasProfile: nickname.hasProfile,
+        nicknameVerificationUnavailable: nickname.verificationUnavailable,
+        telegramLevel: nickname.telegramLevel,
+        nextRewardAt: nickname.nextRewardAt,
+        rewardExpiresAt: nickname.rewardExpiresAt,
       }
     }
     case 'active_referral': {
@@ -70,14 +81,6 @@ async function checkTaskCompletion(
         },
       })
       return { completed: count > 0 }
-    }
-    // Подтверждаем нажатие CTA; запуск внешнего бота GiftRoll проверить не может.
-    case 'bot_visit': {
-      const progress = await prisma.userTask.findUnique({
-        where: { userId_taskId: { userId, taskId: task.id } },
-        select: { claimed: true },
-      })
-      return { completed: progress !== null && !progress.claimed }
     }
   }
 }
@@ -104,10 +107,10 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             id: task.id,
             title: task.title,
             description: task.description,
-            reward: task.reward,
+            reward: completion.reward ?? task.reward,
             emoji: task.emoji,
             completed: completion.completed,
-            claimed: claimedIds.has(task.id),
+            claimed: task.type === 'nickname_streak' ? false : claimedIds.has(task.id),
             progressCurrent: completion.progressCurrent,
             progressTarget: completion.progressTarget,
             completedByCount,
@@ -115,7 +118,11 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             available,
             type: task.type,
             channelUsername: task.channelUsername ?? null,
-            targetUrl: task.targetUrl ?? null,
+            nicknameHasProfile: completion.nicknameHasProfile,
+            nicknameVerificationUnavailable: completion.nicknameVerificationUnavailable,
+            telegramLevel: completion.telegramLevel,
+            nextRewardAt: completion.nextRewardAt,
+            rewardExpiresAt: completion.rewardExpiresAt,
           }
         }),
       ),
@@ -123,28 +130,23 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   fastify.post<{ Params: { id: string } }>(
-    '/api/tasks/:id/visit',
+    '/api/tasks/:id/check',
     { preHandler: authenticateTelegram },
     async (request, reply) => {
       const user = request.telegramUser
       if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
-
       const task = await getTaskDefinition(request.params.id)
       if (!task) return reply.code(404).send({ error: 'Задание не найдено', code: 'TASK_NOT_FOUND' })
-      if (task.active === false) {
-        return reply.code(403).send({ error: 'Задание больше недоступно', code: 'TASK_INACTIVE' })
+      const completion = await checkTaskCompletion(user.id, task, true)
+      return {
+        completed: completion.completed,
+        reward: completion.reward ?? task.reward,
+        nicknameHasProfile: completion.nicknameHasProfile,
+        nicknameVerificationUnavailable: completion.nicknameVerificationUnavailable,
+        telegramLevel: completion.telegramLevel,
+        nextRewardAt: completion.nextRewardAt,
+        rewardExpiresAt: completion.rewardExpiresAt,
       }
-      if (task.type !== 'bot_visit') {
-        return reply.code(400).send({ error: 'Для этого задания переход не нужен', code: 'TASK_ACTION_INVALID' })
-      }
-
-      await prisma.userTask.upsert({
-        where: { userId_taskId: { userId: user.id, taskId: task.id } },
-        create: { userId: user.id, taskId: task.id, claimed: false },
-        update: {},
-      })
-
-      return { ok: true }
     },
   )
 
@@ -160,22 +162,12 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
         if (!task) throw new GameError('TASK_NOT_FOUND', 'Задание не найдено', 404)
         if (task.active === false) throw new GameError('TASK_INACTIVE', 'Задание больше недоступно', 403)
 
-        if (task.type === 'bot_visit') {
-          const progress = await prisma.userTask.findUnique({
-            where: { userId_taskId: { userId: user.id, taskId: task.id } },
-            select: { claimed: true },
-          })
-          if (progress?.claimed) {
-            throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
-          }
-        }
-
         const completion = await checkTaskCompletion(user.id, task, true)
         if (!completion.completed) {
           throw new GameError('TASK_NOT_COMPLETED', 'Задание ещё не выполнено', 403)
         }
 
-        const newBalance = await prisma.$transaction(async (tx) => {
+        const claimResult = await prisma.$transaction(async (tx) => {
           if (task.maxCompletions != null) {
             await tx.$queryRaw<{ id: string }[]>`
               SELECT id FROM managed_tasks WHERE id = ${task.id} FOR UPDATE
@@ -186,23 +178,54 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             }
           }
 
-          if (task.type === 'bot_visit') {
-            const updatedTask = await tx.userTask.updateMany({
-              where: { userId: user.id, taskId: task.id, claimed: false },
-              data: { claimed: true, claimedAt: new Date() },
+          if (task.type === 'nickname_streak') {
+            await tx.$queryRaw<{ userId: bigint }[]>`
+              SELECT "userId" FROM nickname_task_progress WHERE "userId" = ${user.id} FOR UPDATE
+            `
+            const progress = await tx.nicknameTaskProgress.findUnique({ where: { userId: user.id } })
+            const now = new Date()
+            if (
+              !progress?.pendingReward ||
+              !progress.nextRewardAt ||
+              !progress.rewardExpiresAt ||
+              now < progress.nextRewardAt ||
+              now > progress.rewardExpiresAt
+            ) {
+              throw new GameError('TASK_NOT_COMPLETED', 'Окно получения награды закрыто. Проверь профиль ещё раз.', 403)
+            }
+
+            const reward = progress.pendingReward
+            await tx.nicknameTaskProgress.update({
+              where: { userId: user.id },
+              data: {
+                streakDays: { increment: 1 },
+                lastProfileCheckAt: now,
+                lastClaimedAt: now,
+                nextRewardAt: new Date(now.getTime() + NICKNAME_REWARD_INTERVAL_MS),
+                rewardExpiresAt: new Date(now.getTime() + NICKNAME_REWARD_INTERVAL_MS + NICKNAME_CLAIM_WINDOW_MS),
+                pendingReward: nicknameRewardForLevel(progress.telegramLevel ?? 0),
+              },
             })
-            if (updatedTask.count !== 1) {
-              throw new GameError('ALREADY_CLAIMED', 'Награда уже получена или переход не отмечен', 400)
+            const updated = await tx.user.update({
+              where: { id: user.id },
+              data: {
+                balance: { increment: reward },
+                nicknameStreakDays: { increment: 1 },
+                nicknameCheckedAt: now,
+              },
+              select: { balance: true },
+            })
+            await logTransaction(user.id, 'TASK_REWARD', reward, `Ежедневное задание: ${task.title}`, tx)
+            return { newBalance: updated.balance, reward }
+          }
+
+          try {
+            await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
+          } catch (err) {
+            if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
+              throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
             }
-          } else {
-            try {
-              await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
-            } catch (err) {
-              if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
-                throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
-              }
-              throw err
-            }
+            throw err
           }
 
           const updated = await tx.user.update({
@@ -211,10 +234,10 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             select: { balance: true },
           })
           await logTransaction(user.id, 'TASK_REWARD', task.reward, `Задание: ${task.title}`, tx)
-          return updated.balance
+          return { newBalance: updated.balance, reward: task.reward }
         })
 
-        return { ok: true, reward: task.reward, newBalance }
+        return { ok: true, ...claimResult }
       } catch (err) {
         if (err instanceof GameError) {
           return reply.code(err.statusCode).send({ error: err.message, code: err.code })

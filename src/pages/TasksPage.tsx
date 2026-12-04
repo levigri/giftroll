@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, LoaderCircle, Star, Target } from 'lucide-react'
-import { ApiError, claimTask, getTasks, markTaskVisited } from '../api/client'
+import { ApiError, checkTask, claimTask, getTasks } from '../api/client'
 import type { TaskItem } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
@@ -28,12 +28,27 @@ function openTelegramLink(url: string): void {
   }
 }
 
+function countdownUntil(value: string | null | undefined, now: number): string | null {
+  if (!value) return null
+  const seconds = Math.max(0, Math.ceil((new Date(value).getTime() - now) / 1000))
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const rest = seconds % 60
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
+}
+
 export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) {
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const loadTasks = useCallback(async () => {
     try {
@@ -81,7 +96,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
       }
       const message =
         err instanceof ApiError && err.code === 'TASK_NOT_COMPLETED' && task.id === 'task-nickname'
-          ? 'Не вижу GiftRoll в имени. Сохранил изменения?'
+          ? 'Профиль не прошёл проверку или окно получения награды закончилось. Проверь имя и био.'
           : err instanceof ApiError
             ? err.message
             : 'Не удалось забрать награду'
@@ -95,34 +110,12 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
   const handleCheck = async (taskId: string) => {
     tapFeedback('light')
     setBusyId(taskId)
-    await loadTasks()
-    setBusyId(null)
-  }
-
-  const handleBotVisit = async (task: TaskItem) => {
-    if (!task.targetUrl) {
-      setError('Ссылка на бота временно недоступна')
-      return
-    }
-
-    tapFeedback('medium')
-    setBusyId(task.id)
     setError(null)
-    setNotice(null)
-
-    // Сохраняем переход, затем открываем Telegram в рамках того же жеста пользователя.
-    const visit = markTaskVisited(task.id)
-    openTelegramLink(task.targetUrl)
-
     try {
-      await visit
-      setNotice(`Переход отмечен. Вернись и нажми «Забрать +${task.reward} ⭐».`)
+      await checkTask(taskId)
       await loadTasks()
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
-        await loadTasks()
-      }
-      setError(err instanceof ApiError ? err.message : 'Не удалось выполнить задание')
+      setError(err instanceof ApiError ? err.message : 'Не удалось проверить задание')
       errorFeedback()
     } finally {
       setBusyId(null)
@@ -177,6 +170,29 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     <Star size={12} fill="currentColor" /> +{task.reward} ⭐
                   </div>
 
+                  {task.type === 'nickname_streak' && (
+                    <div className="mb-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-gray-300">
+                      {task.nicknameVerificationUnavailable ? (
+                        <span>Проверка Telegram временно недоступна. Попробуй позже.</span>
+                      ) : task.nicknameHasProfile ? (
+                        <>
+                          <span>Имя и био подтверждены · уровень Telegram {task.telegramLevel ?? 0}</span>
+                          {task.completed ? (
+                            <span className="mt-1 block font-bold text-amber-300">
+                              Забери в течение {countdownUntil(task.rewardExpiresAt, now) ?? '10:00:00'} — потом сгорит.
+                            </span>
+                          ) : task.nextRewardAt ? (
+                            <span className="mt-1 block text-gray-400">
+                              Следующая награда через {countdownUntil(task.nextRewardAt, now) ?? '00:00:00'}. После открытия будет 10 часов на получение.
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span>Добавь GiftRoll в имя или фамилию и в био. После подтверждения первая награда откроется через 24 часа.</span>
+                      )}
+                    </div>
+                  )}
+
                   {task.progressTarget !== undefined && !task.completed && (
                     <div className="mb-2">
                       <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -197,7 +213,22 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </p>
                   )}
 
-                  {task.claimed ? (
+                  {task.type === 'nickname_streak' ? (
+                    task.completed ? (
+                      <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
+                        {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className="ghost-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleCheck(task.id)}>
+                          {busy ? 'Проверяем профиль…' : 'Проверить профиль'}
+                        </button>
+                        <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openTelegramLink('https://t.me/settings/edit') }}>
+                          Открыть настройки
+                        </button>
+                      </div>
+                    )
+                  ) : task.claimed ? (
                     <button type="button" disabled className="inline-flex cursor-not-allowed items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-300">
                       <Check size={14} /> Получено
                     </button>
@@ -205,10 +236,6 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     <span className="inline-flex rounded-xl border border-gray-500/20 bg-white/[0.04] px-3 py-2 text-xs font-bold text-gray-500">
                       Лимит выполнений достигнут
                     </span>
-                  ) : task.type === 'bot_visit' && !task.completed ? (
-                    <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleBotVisit(task)}>
-                      {busy ? 'Открываем…' : 'Открыть Astra NFT'}
-                    </button>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
                       {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}
@@ -221,11 +248,6 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                       {task.type === 'channel_subscription' && (
                         <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openChannel(task.channelUsername) }}>
                           Подписаться
-                        </button>
-                      )}
-                      {task.id === 'task-nickname' && (
-                        <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openTelegramLink('https://t.me/settings/edit') }}>
-                          Открыть настройки
                         </button>
                       )}
                     </div>

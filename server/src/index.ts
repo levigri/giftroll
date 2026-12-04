@@ -30,7 +30,6 @@ import { getPriceSnapshot, startPricePoller, stopPricePoller, subscribePriceUpda
 import { settleWinterEventIfDue } from './services/winterEvent.js'
 import { WINTER_EVENT_END_AT } from './data/cases.js'
 import { winterEventRoutes } from './routes/winterEvent.js'
-import { startAstraCallbackPoller, stopAstraCallbackPoller } from './services/astraPartner.js'
 
 const DAILY_REMINDER_INTERVAL_MS = 30 * 60 * 1000
 const DAILY_REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -107,7 +106,7 @@ async function runNicknameSweepIfNeeded(): Promise<void> {
     const users = await prisma.user.findMany({
       where: {
         AND: [
-          { nicknameStreakDays: { lt: 7 } },
+          { nicknameTaskProgress: { is: { streakDays: { gt: 0 } } } },
           { OR: [{ nicknameCheckedAt: null }, { nicknameCheckedAt: { lt: todayStart } }] },
           { updatedAt: { gt: thirtyDaysAgo } },
         ],
@@ -203,7 +202,6 @@ fastify.addHook('onClose', async () => {
   if (withdrawalRetryTimer) clearInterval(withdrawalRetryTimer)
   if (winterEventSettlementTimer) clearInterval(winterEventSettlementTimer)
   if (winterEventSettlementTimeout) clearTimeout(winterEventSettlementTimeout)
-  stopAstraCallbackPoller()
   stopPricePoller()
   await stopUserbot()
   await prisma.$disconnect()
@@ -229,14 +227,11 @@ const start = async () => {
     process.exit(1)
   }
 
-  startAstraCallbackPoller()
-
   void sendDailyCaseReminders().catch((err) => fastify.log.error(err, '[Reminder] failed'))
   reminderTimer = setInterval(() => {
     void sendDailyCaseReminders().catch((err) => fastify.log.error(err, '[Reminder] failed'))
   }, DAILY_REMINDER_INTERVAL_MS)
   reminderTimer.unref()
-  void runNicknameSweepIfNeeded().catch((err) => fastify.log.error(err, '[NicknameSweep] failed'))
   nicknameSweepTimer = setInterval(() => {
     void runNicknameSweepIfNeeded().catch((err) => fastify.log.error(err, '[NicknameSweep] failed'))
   }, NICKNAME_SWEEP_INTERVAL_MS)
@@ -248,6 +243,7 @@ const start = async () => {
   } catch (error) {
     fastify.log.error(error, '[Userbot] Ошибка инициализации. Сервер продолжает работу.')
   }
+  void runNicknameSweepIfNeeded().catch((err) => fastify.log.error(err, '[NicknameSweep] failed'))
   // Автоотправка NFT отключена (вывод обрабатывается вручную админом)
   // void retryPendingWithdrawals().catch(...)
   startPricePoller()

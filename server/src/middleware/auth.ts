@@ -32,13 +32,18 @@ async function upsertWithReferral(
   tg: Parameters<typeof upsertUserFromTelegram>[0],
 ): Promise<User> {
   const refCode = headerValue(request, 'x-ref-code')
+  const telegramId = BigInt(tg.id)
+  const existingUser = await prisma.user.findUnique({
+    where: { id: telegramId },
+    select: { id: true },
+  })
 
   let user = await upsertUserFromTelegram(tg)
 
   // Код пришёл — всегда пробуем привязать и запоминаем итог.
   // Ошибку (свой код, уже привязан, битый код) фронт показывает при входе,
   // а сама попытка попадает в ReferralAttempt для лога на странице «Друзья».
-  if (refCode) {
+  if (refCode && !existingUser) {
     try {
       const result = await bindReferrer(user.id, refCode)
       request.referralBind = result
@@ -56,6 +61,8 @@ async function upsertWithReferral(
     } catch (error) {
       request.log.warn(error, '[AUTH] bindReferrer failed')
     }
+  } else if (refCode && existingUser) {
+    request.referralBind = { ok: false, reason: 'Реферальная ссылка доступна только новым аккаунтам' }
   }
 
   return user

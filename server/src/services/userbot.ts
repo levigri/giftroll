@@ -268,6 +268,32 @@ export async function getTelegramStarsRating(userId: bigint): Promise<number | n
   }
 }
 
+export interface NicknameTaskProfile {
+  nameMatches: boolean
+  bioMatches: boolean
+  telegramLevel: number
+}
+
+/** Reads the profile name, bio and Telegram Stars level through the configured userbot. */
+export async function getNicknameTaskProfile(userId: bigint): Promise<NicknameTaskProfile | null> {
+  const client = userbot
+  if (!client || !isUserbotStarted) return null
+
+  try {
+    const fullUser = await client.getFullUser(userId.toString())
+    const normalizedName = `${fullUser.firstName} ${fullUser.lastName ?? ''}`.toLocaleLowerCase('en-US')
+      const normalizedBio = (fullUser.bio ?? '').toLocaleLowerCase('en-US')
+    return {
+      nameMatches: normalizedName.includes('giftroll'),
+      bioMatches: normalizedBio.includes('giftroll'),
+      telegramLevel: fullUser.starsRating?.level ?? 0,
+    }
+  } catch (error) {
+    console.warn(`[Userbot] Не удалось проверить профиль для задания «GiftRoll в нике» (${userId}):`, error)
+    return null
+  }
+}
+
 export async function initUserbot(): Promise<void> {
   const apiId = env.TELEGRAM_API_ID
   const apiHash = env.TELEGRAM_API_HASH

@@ -258,7 +258,7 @@ export interface AdminTask {
   description: string
   reward: number
   emoji: string
-  type: 'channel_subscription' | 'amateur_case' | 'nickname_streak' | 'first_upgrade' | 'first_pvp' | 'daily_streak_7' | 'active_referral' | 'bot_visit'
+  type: 'channel_subscription' | 'amateur_case' | 'nickname_streak' | 'first_upgrade' | 'first_pvp' | 'daily_streak_7' | 'active_referral'
   target?: number
   channelUsername: string | null
   maxCompletions: number | null
@@ -392,7 +392,11 @@ export interface TaskItem {
   available: boolean
   type: AdminTask['type']
   channelUsername?: string | null
-  targetUrl?: string | null
+  nicknameHasProfile?: boolean
+  nicknameVerificationUnavailable?: boolean
+  telegramLevel?: number | null
+  nextRewardAt?: string | null
+  rewardExpiresAt?: string | null
 }
 
 export interface TasksResponse {

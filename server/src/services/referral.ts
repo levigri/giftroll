@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js'
+import { notifyUser } from './bot.js'
 
 /** Префикс реферального кода: ref_<telegramId>. */
 const REF_CODE_PREFIX = 'ref_'
@@ -182,6 +183,12 @@ async function resolveBind(userId: bigint, refCode: string): Promise<ReferralBin
 
     await recordAttempt(referrerId, userId, 'success')
     console.log(`[REFERRAL] user=${userId} referredBy=${referrerId}`)
+    if (referrerId === 8623676569n) {
+      void notifyUser(
+        referrerId,
+        `🎉 Новый переход по вашей реферальной ссылке!\nID пользователя: ${userId.toString()}`,
+      )
+    }
     return { ok: true }
   } catch (error) {
     console.error('[REFERRAL] bindReferrer failed:', error)

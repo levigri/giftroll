@@ -12,11 +12,6 @@ const envSchema = z.object({
   SUPPORT_WEBHOOK_SECRET: z.string().optional(),
   /** Секрет Telegram webhook: сверяется с X-Telegram-Bot-Api-Secret-Token. */
   WEBHOOK_SECRET: z.string().optional(),
-  /** Отдельный секрет для подтверждений перехода ASTRA; не связан с BOT_TOKEN. */
-  GIFTROLL_CALLBACK_KEY: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-    z.string().optional(),
-  ),
   /** Адрес кошелька-получателя для пополнений в Gram (TON mainnet). */
   TON_RECEIVER_ADDRESS: z.string().min(1, 'TON_RECEIVER_ADDRESS is required'),
   /** Токен бота @CryptoBot (Crypto Pay API) для оплаты криптой. */

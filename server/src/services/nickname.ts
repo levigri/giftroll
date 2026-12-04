@@ -1,83 +1,156 @@
 import { prisma } from '../db/prisma.js'
-import { checkNicknameContainsGiftRoll } from './bot.js'
+import { getNicknameTaskProfile } from './userbot.js'
 
-export const NICKNAME_STREAK_TARGET = 7
+export const NICKNAME_REWARD_INTERVAL_MS = 24 * 60 * 60 * 1000
+export const NICKNAME_CLAIM_WINDOW_MS = 10 * 60 * 60 * 1000
 
-export function startOfUTCDay(date: Date): Date {
-  const result = new Date(date)
-  result.setUTCHours(0, 0, 0, 0)
-  return result
+export interface NicknameTaskState {
+  hasProfile: boolean
+  verificationUnavailable: boolean
+  streak: number
+  telegramLevel: number | null
+  reward: number
+  canClaim: boolean
+  nextRewardAt: string | null
+  rewardExpiresAt: string | null
 }
 
-const dailyNicknameChecks = new Map<string, { day: string; result: Promise<{ hasNick: boolean; streak: number }> }>()
+export function nicknameRewardForLevel(level: number): number {
+  if (level >= 10) return 30
+  if (level >= 5) return 20
+  if (level >= 1) return 5
+  return 3
+}
 
-/** Checks the profile name and updates the daily streak, caching GET checks for the UTC day. */
+function stateFromProgress(
+  progress: {
+    streakDays: number
+    nextRewardAt: Date | null
+    rewardExpiresAt: Date | null
+    pendingReward: number | null
+    telegramLevel: number | null
+  },
+  now: Date,
+  hasProfile: boolean,
+  verificationUnavailable = false,
+): NicknameTaskState {
+  const canClaim = Boolean(
+    hasProfile &&
+      progress.pendingReward !== null &&
+      progress.nextRewardAt &&
+      progress.rewardExpiresAt &&
+      now >= progress.nextRewardAt &&
+      now <= progress.rewardExpiresAt,
+  )
+  return {
+    hasProfile,
+    verificationUnavailable,
+    streak: progress.streakDays,
+    telegramLevel: progress.telegramLevel,
+    reward: progress.pendingReward ?? nicknameRewardForLevel(progress.telegramLevel ?? 0),
+    canClaim,
+    nextRewardAt: progress.nextRewardAt?.toISOString() ?? null,
+    rewardExpiresAt: progress.rewardExpiresAt?.toISOString() ?? null,
+  }
+}
+
+/** Validates name+bio at most once per 24h on page load; explicit checks and claims refresh it. */
 export async function checkNicknameTask(
   userId: bigint,
   forceFresh: boolean,
-): Promise<{ hasNick: boolean; streak: number }> {
-  const today = startOfUTCDay(new Date())
-  const dayKey = today.toISOString().slice(0, 10)
-  const userKey = userId.toString()
-  const cached = dailyNicknameChecks.get(userKey)
-  if (!forceFresh && cached?.day === dayKey) return cached.result
+): Promise<NicknameTaskState> {
+  const now = new Date()
+  const progress = await prisma.nicknameTaskProgress.findUnique({ where: { userId } })
 
-  const resultPromise = updateNicknameStreak(userId, forceFresh, today)
-  dailyNicknameChecks.set(userKey, { day: dayKey, result: resultPromise })
-  try {
-    return await resultPromise
-  } catch (err) {
-    if (dailyNicknameChecks.get(userKey)?.result === resultPromise) {
-      dailyNicknameChecks.delete(userKey)
-    }
-    throw err
-  }
-}
-
-async function updateNicknameStreak(
-  userId: bigint,
-  forceFresh: boolean,
-  today: Date,
-): Promise<{ hasNick: boolean; streak: number }> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { nicknameStreakDays: true, nicknameCheckedAt: true },
-  })
-  if (!user) return { hasNick: false, streak: 0 }
-
-  if (user.nicknameStreakDays >= NICKNAME_STREAK_TARGET) {
-    return { hasNick: true, streak: user.nicknameStreakDays }
+  if (
+    !forceFresh &&
+    progress?.lastProfileCheckAt &&
+    now.getTime() - progress.lastProfileCheckAt.getTime() < NICKNAME_REWARD_INTERVAL_MS &&
+    !(progress.rewardExpiresAt && now > progress.rewardExpiresAt && progress.pendingReward !== null)
+  ) {
+    return stateFromProgress(progress, now, progress.streakDays > 0)
   }
 
-  const lastChecked = user.nicknameCheckedAt ? startOfUTCDay(user.nicknameCheckedAt) : null
-  const checkedToday = lastChecked !== null && lastChecked.getTime() === today.getTime()
-
-  if (!forceFresh && checkedToday) {
-    return { hasNick: user.nicknameStreakDays > 0, streak: user.nicknameStreakDays }
+  const profile = await getNicknameTaskProfile(userId)
+  if (!profile) {
+    return stateFromProgress(
+      progress ?? {
+        streakDays: 0,
+        nextRewardAt: null,
+        rewardExpiresAt: null,
+        pendingReward: null,
+        telegramLevel: null,
+      },
+      now,
+      false,
+      true,
+    )
   }
 
-  const hasNick = await checkNicknameContainsGiftRoll(userId)
+  const hasProfile = profile.nameMatches && profile.bioMatches
+  const reward = nicknameRewardForLevel(profile.telegramLevel)
 
-  if (!hasNick) {
-    // Recording today's check also prevents repeated getChat calls during the same UTC day.
+  if (!hasProfile) {
+    const reset = await prisma.nicknameTaskProgress.upsert({
+      where: { userId },
+      create: {
+        userId,
+        streakDays: 0,
+        lastProfileCheckAt: now,
+        telegramLevel: profile.telegramLevel,
+      },
+      update: {
+        streakDays: 0,
+        lastProfileCheckAt: now,
+        nextRewardAt: null,
+        rewardExpiresAt: null,
+        pendingReward: null,
+        telegramLevel: profile.telegramLevel,
+      },
+    })
     await prisma.user.update({
       where: { id: userId },
-      data: { nicknameStreakDays: 0, nicknameCheckedAt: today },
+      data: { nicknameStreakDays: 0, nicknameCheckedAt: now },
     })
-    return { hasNick: false, streak: 0 }
+    return stateFromProgress(reset, now, false)
   }
 
-  if (checkedToday) {
-    return { hasNick: true, streak: user.nicknameStreakDays }
-  }
+  const missedWindow = Boolean(
+    progress?.rewardExpiresAt &&
+      now > progress.rewardExpiresAt &&
+      progress.nextRewardAt &&
+      (!progress.lastClaimedAt || progress.lastClaimedAt < progress.nextRewardAt),
+  )
+  const startsNewWait = !progress || progress.streakDays === 0 || missedWindow
+  const nextRewardAt = startsNewWait ? new Date(now.getTime() + NICKNAME_REWARD_INTERVAL_MS) : progress.nextRewardAt
+  const rewardExpiresAt = startsNewWait
+    ? new Date(nextRewardAt!.getTime() + NICKNAME_CLAIM_WINDOW_MS)
+    : progress.rewardExpiresAt
+  const streakDays = startsNewWait ? 1 : progress.streakDays
 
-  const yesterday = startOfUTCDay(new Date(today.getTime() - 24 * 60 * 60 * 1000))
-  const continues = lastChecked !== null && lastChecked.getTime() === yesterday.getTime()
-  const nextStreak = continues ? user.nicknameStreakDays + 1 : 1
-
+  const updated = await prisma.nicknameTaskProgress.upsert({
+    where: { userId },
+    create: {
+      userId,
+      streakDays,
+      lastProfileCheckAt: now,
+      nextRewardAt,
+      rewardExpiresAt,
+      pendingReward: reward,
+      telegramLevel: profile.telegramLevel,
+    },
+    update: {
+      streakDays,
+      lastProfileCheckAt: now,
+      nextRewardAt,
+      rewardExpiresAt,
+      pendingReward: reward,
+      telegramLevel: profile.telegramLevel,
+    },
+  })
   await prisma.user.update({
     where: { id: userId },
-    data: { nicknameStreakDays: nextStreak, nicknameCheckedAt: today },
+    data: { nicknameStreakDays: streakDays, nicknameCheckedAt: now },
   })
-  return { hasNick: true, streak: nextStreak }
+  return stateFromProgress(updated, now, true)
 }

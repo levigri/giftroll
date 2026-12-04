@@ -5,7 +5,8 @@ import { env } from '../config/env.js'
 import { prisma } from '../db/prisma.js'
 import { authenticateTelegram } from '../middleware/auth.js'
 import { parseBody } from '../utils/validators.js'
-import { enqueueAstraStartCallback, extractAstraStartPayload } from '../services/astraPartner.js'
+import { bindReferrer } from '../services/referral.js'
+import { upsertUserFromTelegram } from '../utils/telegram.js'
 import {
   DepositError,
   callTelegramApi,
@@ -20,10 +21,11 @@ const setupWebhookSchema = z.object({
 
 export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   const bot = new Bot(env.BOT_TOKEN)
+  type BroadcastContent = { text: string; photoFileId?: string }
   type BroadcastState =
     | { stage: 'awaiting_text' }
-    | { stage: 'awaiting_recipient_count'; text: string; totalUsers: number }
-    | { stage: 'awaiting_confirmation'; text: string; recipientLimit: number | null }
+    | { stage: 'awaiting_recipient_count'; content: BroadcastContent; totalUsers: number }
+    | { stage: 'awaiting_confirmation'; content: BroadcastContent; recipientLimit: number | null }
   let broadcastState: BroadcastState | null = null
   let broadcastRunning = false
 
@@ -41,7 +43,7 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     broadcastState = { stage: 'awaiting_text' }
-    await ctx.reply('Пришли текст рассылки одним сообщением. Чтобы отменить, отправь /cancel.')
+    await ctx.reply('Пришли текст или фото с подписью для рассылки. Чтобы отменить, отправь /cancel.')
   })
 
   bot.command('cancel', async (ctx) => {
@@ -50,21 +52,32 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     await ctx.reply('Создание рассылки отменено.')
   })
 
-  bot.on('message:text', async (ctx, next) => {
+  bot.on('message', async (ctx, next) => {
     if (!isAdmin(ctx.from?.id) || !broadcastState) {
       await next()
       return
     }
-    const messageText = ctx.message.text.trim()
+    const message = ctx.message
+    const messageText = 'text' in message && typeof message.text === 'string'
+      ? message.text.trim()
+      : ('caption' in message ? (message.caption ?? '').trim() : '')
+    const photoFileId = 'photo' in message && Array.isArray(message.photo)
+      ? message.photo.at(-1)?.file_id
+      : undefined
+
     if (messageText.startsWith('/')) {
       await next()
       return
     }
 
     if (broadcastState.stage === 'awaiting_text') {
-      if (!messageText) return
-      if (messageText.length > 3800) {
-        await ctx.reply('Сообщение слишком длинное. Максимум 3800 символов, пришли сокращённый текст.')
+      if (!messageText && !photoFileId) {
+        await ctx.reply('Пришли текст или фото с подписью.')
+        return
+      }
+      const maxLength = photoFileId ? 1024 : 3800
+      if (messageText.length > maxLength) {
+        await ctx.reply(`Текст слишком длинный. Максимум ${maxLength} символов${photoFileId ? ' для подписи фото' : ''}.`)
         return
       }
 
@@ -75,12 +88,20 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         return
       }
 
-      broadcastState = { stage: 'awaiting_recipient_count', text: messageText, totalUsers }
+      const content: BroadcastContent = {
+        text: messageText,
+        ...(photoFileId ? { photoFileId } : {}),
+      }
+      broadcastState = { stage: 'awaiting_recipient_count', content, totalUsers }
       await ctx.reply(`Скольким пользователям отправить? Напиши число от 1 до ${totalUsers} или «всем».\nЧтобы отменить — /cancel.`)
       return
     }
 
     if (broadcastState.stage === 'awaiting_recipient_count') {
+      if (!('text' in message)) {
+        await ctx.reply('Теперь отправь число получателей или напиши «всем».')
+        return
+      }
       const draft = broadcastState
       const recipientLimit = /^всем$/i.test(messageText) ? null : Number(messageText)
       if (recipientLimit !== null && (!Number.isInteger(recipientLimit) || recipientLimit < 1 || recipientLimit > draft.totalUsers)) {
@@ -89,15 +110,21 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const recipientCount = recipientLimit ?? draft.totalUsers
-      broadcastState = { stage: 'awaiting_confirmation', text: draft.text, recipientLimit }
-      await ctx.reply(`Предпросмотр рассылки (${recipientCount} из ${draft.totalUsers} пользователей):\n\n${draft.text}`, {
-      reply_markup: {
+      broadcastState = { stage: 'awaiting_confirmation', content: draft.content, recipientLimit }
+      const replyMarkup = {
         inline_keyboard: [[
           { text: `Опубликовать · ${recipientCount}`, callback_data: 'admin_broadcast:confirm' },
           { text: 'Отмена', callback_data: 'admin_broadcast:cancel' },
         ]],
-      },
-      })
+      }
+      const previewText = `Предпросмотр рассылки (${recipientCount} из ${draft.totalUsers} пользователей):${draft.content.text ? `\n\n${draft.content.text}` : ''}`
+
+      if (draft.content.photoFileId) {
+        await ctx.replyWithPhoto(draft.content.photoFileId, {
+          ...(draft.content.text ? { caption: draft.content.text } : {}),
+        })
+      }
+      await ctx.reply(previewText, { reply_markup: replyMarkup })
     }
   })
 
@@ -121,7 +148,7 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       return
     }
 
-    const { text, recipientLimit } = broadcastState
+    const { content, recipientLimit } = broadcastState
     broadcastState = null
     broadcastRunning = true
     await ctx.answerCallbackQuery({ text: 'Запускаю рассылку' }).catch((error: unknown) => {
@@ -149,14 +176,22 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         const users = recipientLimit === null ? allUsers : allUsers.slice(0, recipientLimit)
         for (const user of users) {
           try {
-            await bot.api.sendMessage(user.id.toString(), text, {
+            const options = {
               reply_markup: {
                 inline_keyboard: [[{
                   text: '🎮 Запустить GiftRoll',
                   web_app: { url: 'https://giftroll-six.vercel.app/?v=2' },
                 }]],
               },
-            })
+            }
+            if (content.photoFileId) {
+              await bot.api.sendPhoto(user.id.toString(), content.photoFileId, {
+                ...options,
+                ...(content.text ? { caption: content.text } : {}),
+              })
+            } else {
+              await bot.api.sendMessage(user.id.toString(), content.text, options)
+            }
             sent += 1
           } catch (error: unknown) {
             failed += 1
@@ -210,15 +245,36 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   bot.command('start', async (ctx) => {
-    const message = ctx.message
-    if (message) {
-      const astraPayload = extractAstraStartPayload(message.text)
-      if (ctx.chat.type === 'private' && ctx.from && !ctx.from.is_bot && astraPayload) {
-        await enqueueAstraStartCallback(ctx.update.update_id, {
-          payload: astraPayload,
-          telegram_user_id: ctx.from.id,
-          started_at: message.date,
+    const telegramUser = ctx.from
+    if (telegramUser && !telegramUser.is_bot && ctx.chat.type === 'private') {
+      try {
+        const telegramId = BigInt(telegramUser.id)
+        const existingUser = await prisma.user.findUnique({
+          where: { id: telegramId },
+          select: { id: true },
         })
+        const user = await upsertUserFromTelegram({
+          id: telegramUser.id,
+          firstName: telegramUser.first_name,
+          lastName: telegramUser.last_name,
+          username: telegramUser.username,
+        })
+        const startPayload = typeof ctx.match === 'string' ? ctx.match.trim() : ''
+        const referralMatch = /^ref_\d{1,20}$/.exec(startPayload)
+
+        if (referralMatch && !existingUser) {
+          const result = await bindReferrer(user.id, referralMatch[0])
+          if (result.ok) {
+            console.info(`[REFERRAL] /start attributed user=${user.id} code=${referralMatch[0]}`)
+          } else {
+            console.info(`[REFERRAL] /start not attributed user=${user.id}: ${result.reason}`)
+          }
+        } else if (referralMatch && existingUser) {
+          console.info(`[REFERRAL] ignored existing GiftRoll account user=${user.id}`)
+        }
+      } catch (error) {
+        // Referral attribution must not prevent the bot from showing its welcome message.
+        console.error('[REFERRAL] failed to process /start payload:', error)
       }
     }
 

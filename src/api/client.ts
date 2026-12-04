@@ -440,6 +440,10 @@ export async function getTasks(): Promise<TasksResponse> {
   return request<TasksResponse>('/api/tasks')
 }
 
+export async function checkTask(taskId: string): Promise<void> {
+  await request(`/api/tasks/${encodeURIComponent(taskId)}/check`, { method: 'POST' })
+}
+
 export async function getWinterEvent(): Promise<WinterEventState> {
   return request<WinterEventState>('/api/winter-event')
 }
@@ -454,8 +458,3 @@ export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {
   })
 }
 
-export async function markTaskVisited(taskId: string): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}/visit`, {
-    method: 'POST',
-  })
-}
