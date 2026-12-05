@@ -11,6 +11,8 @@ export interface DailyBonusModalProps {
   onClose: () => void
   /** Откуда пришли: ежедневный бесплатный кейс или бонусный кейс за депозит. */
   source?: 'daily' | 'deposit' | 'promo'
+  /** Пояснение к урезанному бонусу (аккаунт без пополнений). */
+  notice?: string | null
 }
 
 const STRIP_LENGTH = 30
@@ -71,6 +73,7 @@ export default function DailyBonusModal({
   winningPrize,
   onClose,
   source = 'daily',
+  notice,
 }: DailyBonusModalProps) {
   const isDeposit = source === 'deposit'
   const isPromo = source === 'promo'
@@ -172,6 +175,12 @@ export default function DailyBonusModal({
             {resultText}
           </span>
         </div>
+
+        {notice && showResult && (
+          <div className="rounded-2xl border border-red-400/30 bg-red-500/10 p-3 text-left text-[11px] font-semibold leading-snug text-red-200">
+            {notice}
+          </div>
+        )}
 
         {/* Что может выпасть: список призов без раскрытия шансов. */}
         <div className="min-h-0">

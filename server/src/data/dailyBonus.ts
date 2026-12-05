@@ -39,6 +39,10 @@ export const DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE: DailyBonusPrize = {
   type: 'BALANCE',
 }
 
+/** Пояснение, которое игрок видит вместе с урезанным бонусом. */
+export const DAILY_BONUS_NO_DEPOSIT_NOTICE =
+  'Шансы снижены: система записала аккаунт как бота — ежедневный бонус урезан до 0.1 ⭐. Пополни баланс хотя бы один раз, чтобы выйти из этого режима.'
+
 export const dailyBonusPrizes: DailyBonusPrize[] = [
   { id: 'db-half', label: '0.5', emoji: '⭐', amount: 0.5, chance: 20, type: 'BALANCE' },
   { id: 'db-1', label: '1', emoji: '⭐', amount: 1, chance: 40, type: 'BALANCE' },

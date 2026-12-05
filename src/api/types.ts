@@ -350,6 +350,8 @@ export interface ClaimDailyResponse {
   prize: DailyBonusPrize
   newBalance: number
   streak: number
+  /** Пояснение для игрока, если бонус урезан (аккаунт без пополнений). */
+  notice?: string | null
 }
 
 export interface ClaimDepositBonusResponse {

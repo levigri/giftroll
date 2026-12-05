@@ -6,6 +6,7 @@ import {
   DAILY_BONUS_DETAILS,
   DAILY_BONUS_NO_DEPOSIT_LIMIT,
   DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE,
+  DAILY_BONUS_NO_DEPOSIT_NOTICE,
   DAILY_BONUS_NO_DEPOSIT_PRIZE,
   dailyBonusPrizes,
   type DailyBonusPrize,
@@ -376,6 +377,8 @@ export async function claimDaily(userId: bigint): Promise<{
   prize: { id: string; label: string; emoji: string; amount: number; type: 'BALANCE' | 'NFT' }
   newBalance: number
   streak: number
+  /** Пояснение для игрока, если бонус урезан (аккаунт без пополнений). */
+  notice: string | null
 }> {
   const ONE_DAY_MS = 24 * 60 * 60 * 1000
   const TWO_DAYS_MS = 48 * 60 * 60 * 1000
@@ -425,8 +428,9 @@ export async function claimDaily(userId: bigint): Promise<{
 
       // До первого успешного пополнения бонус фиксированный: первые 5 получений —
       // 0.5 ⭐, начиная с шестого — 0.1 ⭐ (фарм без депозита невыгоден).
+      const lowBonus = completedDeposits === 0 && noDepositClaims >= DAILY_BONUS_NO_DEPOSIT_LIMIT
       const prize = completedDeposits === 0
-        ? noDepositClaims >= DAILY_BONUS_NO_DEPOSIT_LIMIT
+        ? lowBonus
           ? DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE
           : DAILY_BONUS_NO_DEPOSIT_PRIZE
         : pickDailyBonusPrize(dailyBonusPrizes)
@@ -454,7 +458,7 @@ export async function claimDaily(userId: bigint): Promise<{
       // История операций: ежедневный бонус.
       await logTransaction(userId, 'DAILY_BONUS', prize.amount, DAILY_BONUS_DETAILS, tx)
 
-      return { newBalance: nextBalance, streak, prize }
+      return { newBalance: nextBalance, streak, prize, notice: lowBonus ? DAILY_BONUS_NO_DEPOSIT_NOTICE : null }
     },
     { timeout: 10000 },
   )
@@ -471,6 +475,7 @@ export async function claimDaily(userId: bigint): Promise<{
     },
     newBalance: result.newBalance,
     streak: result.streak,
+    notice: result.notice,
   }
 }
 

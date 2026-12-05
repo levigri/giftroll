@@ -187,6 +187,8 @@ function App() {
   const [showInventory, setShowInventory] = useState(false)
 
   const [dailyBonusPrize, setDailyBonusPrize] = useState<DailyBonusPrize | null>(null)
+  /** Пояснение к урезанному ежедневному бонусу (аккаунт без пополнений). */
+  const [dailyBonusNotice, setDailyBonusNotice] = useState<string | null>(null)
   const [showDailyBonus, setShowDailyBonus] = useState(false)
   /** Какой кейс крутим: ежедневный или бонусный за депозит — меняет заголовок и иконку модалки. */
   const [dailyBonusSource, setDailyBonusSource] = useState<'daily' | 'deposit'>('daily')
@@ -440,11 +442,16 @@ function App() {
     }
   }
 
-  const handleDailyBonusClaimed = (result: { prize: DailyBonusPrize; newBalance: number }) => {
+  const handleDailyBonusClaimed = (result: {
+    prize: DailyBonusPrize
+    newBalance: number
+    notice?: string | null
+  }) => {
     setShowFreeCase(false)
     setMe((prev) => (prev ? { ...prev, balance: result.newBalance, dailyBonusAvailable: false } : null))
     setDailyBonusSource('daily')
     setDailyBonusPrize(result.prize)
+    setDailyBonusNotice(result.notice ?? null)
     setShowDailyBonus(true)
   }
 
@@ -1117,9 +1124,11 @@ function App() {
         <DailyBonusModal
           winningPrize={dailyBonusPrize}
           source={dailyBonusSource}
+          notice={dailyBonusNotice}
           onClose={() => {
             setShowDailyBonus(false)
             setDailyBonusPrize(null)
+            setDailyBonusNotice(null)
             void refreshMe()
           }}
         />
