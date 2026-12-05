@@ -341,6 +341,18 @@ select {
 .app .pvp__history-title {
   font-weight: 900;
   letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.app .pvp__history-opponent {
+  color: #ffffff;
+}
+
+.app .pvp__history-meta,
+.app .pvp__history-bet,
+.app .pvp__history-empty,
+.app .pvp__history-result--lose {
+  color: #9ca3af;
 }
 
 .app .pvp__history-item {
