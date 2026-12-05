@@ -257,7 +257,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
             <p className="mb-1 mt-0 text-[11px] font-bold uppercase tracking-[0.16em] text-sky-300">Ежедневное задание</p>
             <h2 id="nickname-task-details-title" className="mb-4 mt-0 pr-10 text-xl font-extrabold text-white">GiftRoll в профиле</h2>
             <div className="space-y-3 text-sm leading-relaxed text-gray-300">
-              <p className="m-0">Добавь слово <b className="text-white">GiftRoll</b> в имя или фамилию и в био Telegram. Проверка должна видеть его в обоих местах.</p>
+              <p className="m-0">Добавь слово <b className="text-white">GiftRoll</b> в имя или фамилию, а в био Telegram — <b className="text-white">@giftrollgamebot</b>. В имени бот не нужен: там достаточно слова GiftRoll.</p>
               <p className="m-0">Проверяем профиль раз в 24 часа. Когда награда станет доступна, забери её в течение <b className="text-amber-300">10 часов</b>. Если не успеть, она сгорит и начнётся новый 24-часовой цикл — награды не накапливаются.</p>
               <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
                 <p className="mb-2 mt-0 font-extrabold text-white">Награда за проверку</p>
@@ -269,7 +269,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                 </div>
                 <p className="mb-0 mt-2 text-[11px] text-gray-500">Уровень определяется рейтингом Telegram Stars.</p>
               </div>
-              <p className="m-0 text-xs text-gray-500">Если убрать GiftRoll из имени, фамилии или био, прогресс сбросится и отсчёт начнётся заново после следующей успешной проверки.</p>
+              <p className="m-0 text-xs text-gray-500">Если убрать GiftRoll из имени или фамилии либо @giftrollgamebot из био, прогресс сбросится и отсчёт начнётся заново после следующей успешной проверки.</p>
             </div>
             <button type="button" className="gold-btn mt-5 w-full py-3 text-sm" onClick={() => setNicknameDetailsOpen(false)}>Понятно</button>
           </section>

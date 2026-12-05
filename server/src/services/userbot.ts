@@ -300,7 +300,8 @@ export async function getNicknameTaskProfile(
     const normalizedBio = (fullUser.bio ?? '').toLocaleLowerCase('en-US')
     return {
       nameMatches: normalizedName.includes('giftroll'),
-      bioMatches: normalizedBio.includes('giftroll'),
+      // В био нужен именно бот @giftrollgamebot, а не просто слово GiftRoll.
+      bioMatches: normalizedBio.includes('giftrollgamebot'),
       telegramLevel: fullUser.starsRating?.level ?? 0,
     }
   } catch (error) {
