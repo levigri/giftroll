@@ -23,14 +23,14 @@ const setupWebhookSchema = z.object({
 export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   const bot = new Bot(env.BOT_TOKEN)
   type BroadcastContent = { text: string; photoFileId?: string }
-  /** Кому отправляем: всем или игрокам, которые не заходили 3+ дня. */
-  type BroadcastAudience = 'all' | 'inactive'
+  /** Кому отправляем: всем, затихшим 3+ дня или тем, кто хоть раз пополнял баланс. */
+  type BroadcastAudience = 'all' | 'inactive' | 'depositors'
   type BroadcastState =
     | { stage: 'awaiting_text' }
     | {
         stage: 'awaiting_audience'
         content: BroadcastContent
-        counts: { all: number; inactive: number }
+        counts: { all: number; inactive: number; depositors: number }
       }
     | {
         stage: 'awaiting_recipient_count'
@@ -80,6 +80,23 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       SELECT u.id FROM users u WHERE ${INACTIVE_USERS_WHERE} ORDER BY u."createdAt" ASC
     `
 
+  // «Пополняли» — есть хотя бы одно успешное пополнение в любой валюте.
+  const DEPOSITORS_WHERE = Prisma.sql`u."isBanned" = false AND EXISTS (
+    SELECT 1 FROM deposits d WHERE d."userId" = u.id AND d.status = 'completed'
+  )`
+
+  const countDepositors = async (): Promise<number> => {
+    const rows = await prisma.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*)::bigint AS count FROM users u WHERE ${DEPOSITORS_WHERE}
+    `
+    return Number(rows[0]?.count ?? 0n)
+  }
+
+  const findDepositorIds = async (): Promise<Array<{ id: bigint }>> =>
+    prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT u.id FROM users u WHERE ${DEPOSITORS_WHERE} ORDER BY u."createdAt" ASC
+    `
+
   bot.command('broadcast', async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return
     if (broadcastRunning) {
@@ -126,9 +143,10 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         return
       }
 
-      const [allUsers, inactiveUsers] = await Promise.all([
+      const [allUsers, inactiveUsers, depositors] = await Promise.all([
         prisma.user.count(),
         countInactiveUsers(),
+        countDepositors(),
       ])
       if (allUsers === 0) {
         broadcastState = null
@@ -140,15 +158,25 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         text: messageText,
         ...(photoFileId ? { photoFileId } : {}),
       }
-      broadcastState = { stage: 'awaiting_audience', content, counts: { all: allUsers, inactive: inactiveUsers } }
+      broadcastState = {
+        stage: 'awaiting_audience',
+        content,
+        counts: { all: allUsers, inactive: inactiveUsers, depositors },
+      }
       await ctx.reply(
-        `Кому отправить?\n• Все пользователи — ${allUsers}\n• Не заходили ${INACTIVE_DAYS}+ дня — ${inactiveUsers}\n\nЧтобы отменить — /cancel.`,
+        `Кому отправить?\n• Все пользователи — ${allUsers}\n• Не заходили ${INACTIVE_DAYS}+ дня — ${inactiveUsers}\n• Хоть раз пополняли — ${depositors}\n\nЧтобы отменить — /cancel.`,
         {
           reply_markup: {
-            inline_keyboard: [[
-              { text: `Все · ${allUsers}`, callback_data: 'admin_broadcast:audience:all' },
-              { text: `Не заходили ${INACTIVE_DAYS}+ дня · ${inactiveUsers}`, callback_data: 'admin_broadcast:audience:inactive' },
-            ]],
+            inline_keyboard: [
+              [{ text: `Все · ${allUsers}`, callback_data: 'admin_broadcast:audience:all' }],
+              [
+                {
+                  text: `Не заходили ${INACTIVE_DAYS}+ дня · ${inactiveUsers}`,
+                  callback_data: 'admin_broadcast:audience:inactive',
+                },
+                { text: `Пополняли · ${depositors}`, callback_data: 'admin_broadcast:audience:depositors' },
+              ],
+            ],
           },
         },
       )
@@ -191,20 +219,21 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  bot.callbackQuery(/^admin_broadcast:audience:(all|inactive)$/, async (ctx) => {
+  bot.callbackQuery(/^admin_broadcast:audience:(all|inactive|depositors)$/, async (ctx) => {
     if (!isAdmin(ctx.from.id)) {
       await ctx.answerCallbackQuery({ text: 'Недостаточно прав', show_alert: true })
       return
     }
 
-    const audience = ctx.match[1] === 'inactive' ? 'inactive' : 'all'
+    const audience: BroadcastAudience =
+      ctx.match[1] === 'inactive' ? 'inactive' : ctx.match[1] === 'depositors' ? 'depositors' : 'all'
     if (broadcastState?.stage !== 'awaiting_audience') {
       await ctx.answerCallbackQuery({ text: 'Черновик устарел, начни заново: /broadcast', show_alert: true })
       return
     }
 
     const { content, counts } = broadcastState
-    const totalUsers = audience === 'all' ? counts.all : counts.inactive
+    const totalUsers = counts[audience]
     if (totalUsers === 0) {
       broadcastState = null
       await ctx.answerCallbackQuery({ text: 'В этой аудитории нет получателей', show_alert: true })
@@ -213,7 +242,13 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     broadcastState = { stage: 'awaiting_recipient_count', content, audience, totalUsers }
-    await ctx.answerCallbackQuery({ text: audience === 'all' ? 'Все пользователи' : `Не заходили ${INACTIVE_DAYS}+ дня` })
+    const audienceLabel =
+      audience === 'all'
+        ? 'Все пользователи'
+        : audience === 'inactive'
+          ? `Не заходили ${INACTIVE_DAYS}+ дня`
+          : 'Хоть раз пополняли'
+    await ctx.answerCallbackQuery({ text: audienceLabel })
     await ctx
       .editMessageText(
         `Получателей: ${totalUsers}. Скольким отправить? Напиши число от 1 до ${totalUsers} или «всем».\nЧтобы отменить — /cancel.`,
@@ -260,7 +295,9 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         const allUsers = audience === 'inactive'
           ? await findInactiveUserIds()
-          : await prisma.user.findMany({ select: { id: true } })
+          : audience === 'depositors'
+            ? await findDepositorIds()
+            : await prisma.user.findMany({ select: { id: true } })
         // Перемешиваем список, чтобы при ограниченной рассылке не выбирать каждый раз
         // только одних и тех же пользователей в порядке ID.
         for (let index = allUsers.length - 1; index > 0; index -= 1) {
