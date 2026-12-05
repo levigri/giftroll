@@ -178,13 +178,15 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
         where: {
           id: { notIn: excludedIds },
           NOT: { firstName: { equals: 'Dev User', mode: 'insensitive' } },
-          AND: [
-            { OR: [
+          // Поиск по username/ID возвращает аккаунт независимо от баланса и NFT:
+          // админ должен найти любого игрока приложения. Фильтр «от 50 ⭐ или есть NFT»
+          // применяется только к общему списку без запроса.
+          OR: conditions.length > 0
+            ? conditions
+            : [
               { balance: { gte: 50 } },
               { inventory: { some: { status: { in: ['PENDING', 'WITHDRAWAL_REQUESTED'] } } } },
-            ] },
-            ...(conditions.length > 0 ? [{ OR: conditions }] : []),
-          ],
+            ],
         },
         select: {
           id: true,
