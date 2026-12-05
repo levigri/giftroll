@@ -308,6 +308,11 @@ export async function pvpGetHistory(): Promise<PvpHistoryEntry[]> {
   return request<PvpHistoryEntry[]>('/api/pvp/history')
 }
 
+/** Общая лента последних PvP-игр всех игроков. */
+export async function pvpGetRecent(): Promise<PvpHistoryEntry[]> {
+  return request<PvpHistoryEntry[]>('/api/pvp/recent')
+}
+
 /* ---------- Апгрейдер ---------- */
 
 /** Ставка ⭐ + NFT на выбранный шанс (1–80%) с целью в виде NFT из кейсов. */

@@ -673,6 +673,44 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
   }
 }
 
+/**
+ * Глобальная лента последних игр: все игроки, а не только текущий.
+ * Нужна блоку «Последние игры»: видно, кто с кем играл и кто победил.
+ */
+export async function getRecentHistory(
+  viewerId: bigint,
+  limit = 20,
+): Promise<PvpHistoryEntry[]> {
+  const rounds = await prisma.pvpRound.findMany({
+    where: { status: 'finished', finishedAt: { not: null } },
+    orderBy: { finishedAt: 'desc' },
+    take: limit,
+    include: { participants: true },
+  })
+
+  return rounds.map((round) => {
+    const participants = round.participants
+    const totalStars = sumStars(participants)
+    const mine = participants.find((participant) => participant.userId === viewerId)
+    const iWon = round.winnerId !== null && round.winnerId === viewerId
+
+    return {
+      id: round.id,
+      status: round.status as PvpRoundStatus,
+      currency: round.currency as GameCurrency,
+      totalStars,
+      winnerId: round.winnerId?.toString() ?? null,
+      winnerName: winnerNameOf(participants, round.winnerId),
+      rakeStars: round.rakeStars,
+      finishedAt: round.finishedAt?.toISOString() ?? null,
+      participants: viewOf(participants, totalStars, viewerId),
+      myStars: mine?.stars ?? 0,
+      iWon,
+      payoutStars: iWon ? totalStars - round.rakeStars : 0,
+    }
+  })
+}
+
 /** Последние игры, где игрок был участником. */
 export async function getMyHistory(
   userId: bigint,

@@ -10,6 +10,7 @@ import {
   displayName,
   getCurrentRound,
   getMyHistory,
+  getRecentHistory,
   joinRound,
 } from '../services/pvp.js'
 
@@ -129,6 +130,24 @@ export const pvpRoutes: FastifyPluginAsync = async (fastify) => {
 
       try {
         return await getMyHistory(user.id)
+      } catch (err) {
+        return sendGameError(reply, err)
+      }
+    },
+  )
+
+  // GET /api/pvp/recent - общая лента последних игр (кто с кем играл и кто победил)
+  fastify.get(
+    '/api/pvp/recent',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) {
+        return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+      }
+
+      try {
+        return await getRecentHistory(user.id)
       } catch (err) {
         return sendGameError(reply, err)
       }

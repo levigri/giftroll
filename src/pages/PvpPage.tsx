@@ -7,7 +7,7 @@ import type {
   PvpRoundView,
   GameCurrency,
 } from '../api/types'
-import { ApiError, pvpAddBet, pvpGetCurrent, pvpGetHistory, pvpJoin } from '../api/client'
+import { ApiError, pvpAddBet, pvpGetCurrent, pvpGetHistory, pvpGetRecent, pvpJoin } from '../api/client'
 import { errorFeedback, getTelegramUser, successFeedback, tapFeedback } from '../telegram'
 import BetSlider, { MAX_BET_STARS, MIN_BET_STARS } from '../components/BetSlider'
 import PvpRoulette from '../components/PvpRoulette'
@@ -260,7 +260,8 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
   const [phase, setPhase] = useState<Phase>('idle')
   const [round, setRound] = useState<PvpRoundView | null>(null)
   const [result, setResult] = useState<RoundResult | null>(null)
-  const [history, setHistory] = useState<PvpHistoryEntry[]>([])
+  /** Общая лента игр всех игроков для блока «Последние игры». */
+  const [recent, setRecent] = useState<PvpHistoryEntry[]>([])
   const minBet = toCurrencyAmount(MIN_BET_STARS, currency, conversionFactor)
   const maxBetLimit = toCurrencyAmount(MAX_BET_STARS, currency, conversionFactor)
   const [stars, setStars] = useState(() =>
@@ -327,8 +328,8 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
 
   const loadHistory = useCallback(async () => {
     try {
-      const res = await pvpGetHistory()
-      setHistory(res)
+      const [, feed] = await Promise.all([pvpGetHistory(), pvpGetRecent()])
+      setRecent(feed)
     } catch (err: unknown) {
       console.error('[PVP] pvpGetHistory failed:', err)
       showError(err)
@@ -1077,30 +1078,45 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
       <section className="pvp__history">
         <h3 className="pvp__history-title">Последние игры</h3>
 
-        {history.length === 0 ? (
-          <div className="pvp__history-empty">Ты ещё не играл в рулетку на толпу</div>
+        {recent.length === 0 ? (
+          <div className="pvp__history-empty">Сыгранных игр пока нет</div>
         ) : (
           <div className="pvp__history-list">
-            {history.map((entry) => (
-              <div key={entry.id} className="pvp__history-item">
-                <div className="pvp__history-main">
-                  <div className="pvp__history-opponent inline-flex items-center gap-0.5">
-                    Банк {formatCurrency(entry.totalStars, entry.currency)} · {entry.participants.length} участн.
-                  </div>
-                  <div className="pvp__history-meta">{formatTime(entry.finishedAt)}</div>
-                </div>
+            {recent.map((entry) => {
+              const winner =
+                entry.winnerId === null
+                  ? null
+                  : (entry.participants.find((p) => p.userId === entry.winnerId) ?? null)
 
-                {entry.winnerId === null ? (
-                  <span className="pvp__history-result pvp__history-result--lose">
-                    не состоялась
+              return (
+                <div key={entry.id} className="pvp__history-item">
+                  <div className="pvp__history-main">
+                    <div className="pvp__history-opponent">
+                      {entry.participants.map((participant) => nameOf(participant)).join(' vs ') ||
+                        'Игра не состоялась'}
+                    </div>
+                    <div className="pvp__history-meta">
+                      {winner ? (
+                        <>
+                          Победил{' '}
+                          <span className="pvp__history-result pvp__history-result--win">
+                            {nameOf(winner)}
+                          </span>
+                          {' · '}
+                        </>
+                      ) : (
+                        'Без победителя · '
+                      )}
+                      {formatTime(entry.finishedAt)}
+                    </div>
+                  </div>
+
+                  <span className={`pvp__history-bet ${currencyColorClass(entry.currency)}`}>
+                    {formatCurrency(entry.totalStars, entry.currency)}
                   </span>
-                ) : entry.iWon ? (
-                  <span className="pvp__history-result pvp__history-result--win">+{formatCurrency(entry.payoutStars, entry.currency)}</span>
-                ) : (
-                  <span className="pvp__history-result pvp__history-result--lose">−{formatCurrency(entry.myStars, entry.currency)}</span>
-                )}
-              </div>
-            ))}
+                </div>
+              )
+            })}
           </div>
         )}
       </section>
