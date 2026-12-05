@@ -9,6 +9,36 @@ export interface DailyBonusPrize {
 
 export const MIN_DAILY_BONUS_STARS = 0.5
 
+/** Текст записи в истории баланса за ежедневку — по нему же считается число получений. */
+export const DAILY_BONUS_DETAILS = 'Ежедневный бонус'
+
+/** Сколько получений ежедневки без единого пополнения ещё дают полный бонус. */
+export const DAILY_BONUS_NO_DEPOSIT_LIMIT = 5
+
+/** Фиксированный бонус до первого успешного пополнения. */
+export const DAILY_BONUS_NO_DEPOSIT_PRIZE: DailyBonusPrize = {
+  id: 'db-half',
+  label: '0.5',
+  emoji: '⭐',
+  amount: 0.5,
+  chance: 100,
+  type: 'BALANCE',
+}
+
+/**
+ * Пониженный бонус для аккаунтов, которые забрали ежедневку 5+ раз и ни разу
+ * не пополняли баланс: дальше капает 0.1 ⭐ вместо 0.5 ⭐.
+ * В общий пул не входит — выпасть случайно не может.
+ */
+export const DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE: DailyBonusPrize = {
+  id: 'db-01',
+  label: '0.1',
+  emoji: '⭐',
+  amount: 0.1,
+  chance: 100,
+  type: 'BALANCE',
+}
+
 export const dailyBonusPrizes: DailyBonusPrize[] = [
   { id: 'db-half', label: '0.5', emoji: '⭐', amount: 0.5, chance: 20, type: 'BALANCE' },
   { id: 'db-1', label: '1', emoji: '⭐', amount: 1, chance: 40, type: 'BALANCE' },

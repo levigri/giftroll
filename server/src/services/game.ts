@@ -2,7 +2,14 @@ import type { InventoryItem } from '@prisma/client'
 import { prisma } from '../db/prisma.js'
 import { depositBonusCase, findCase, WINTER_CASE_ID, WINTER_EVENT_END_AT, type CaseItem, type Prize } from '../data/cases.js'
 import { pickDailyBonusPrize, pickPrize } from '../utils/prize.js'
-import { dailyBonusPrizes, type DailyBonusPrize } from '../data/dailyBonus.js'
+import {
+  DAILY_BONUS_DETAILS,
+  DAILY_BONUS_NO_DEPOSIT_LIMIT,
+  DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE,
+  DAILY_BONUS_NO_DEPOSIT_PRIZE,
+  dailyBonusPrizes,
+  type DailyBonusPrize,
+} from '../data/dailyBonus.js'
 import { getUsername, logDrop, type DropItemType } from './drops.js'
 import { processWagering } from './deposit.js'
 import { findActiveDepositLock } from './depositLock.js'
@@ -408,10 +415,20 @@ export async function claimDaily(userId: bigint): Promise<{
         streak = elapsed > TWO_DAYS_MS ? 1 : existing.streak + 1
       }
 
-      // До первого успешного пополнения любой ежедневный бонус, включая первый,
-      // гарантированно составляет 0.5 ⭐.
+      // Сколько раз ежедневку уже забирали — считаем по истории баланса,
+      // чтобы правило действовало и на тех, кто начал до этих правок.
+      const noDepositClaims = completedDeposits === 0
+        ? await tx.transaction.count({
+            where: { userId, type: 'DAILY_BONUS', details: DAILY_BONUS_DETAILS },
+          })
+        : 0
+
+      // До первого успешного пополнения бонус фиксированный: первые 5 получений —
+      // 0.5 ⭐, начиная с шестого — 0.1 ⭐ (фарм без депозита невыгоден).
       const prize = completedDeposits === 0
-        ? { id: 'db-half', label: '0.5', emoji: '⭐', amount: 0.5, chance: 100, type: 'BALANCE' as const }
+        ? noDepositClaims >= DAILY_BONUS_NO_DEPOSIT_LIMIT
+          ? DAILY_BONUS_NO_DEPOSIT_LOW_PRIZE
+          : DAILY_BONUS_NO_DEPOSIT_PRIZE
         : pickDailyBonusPrize(dailyBonusPrizes)
 
       const nextBalance = userRow.balance + prize.amount
@@ -435,7 +452,7 @@ export async function claimDaily(userId: bigint): Promise<{
       })
 
       // История операций: ежедневный бонус.
-      await logTransaction(userId, 'DAILY_BONUS', prize.amount, 'Ежедневный бонус', tx)
+      await logTransaction(userId, 'DAILY_BONUS', prize.amount, DAILY_BONUS_DETAILS, tx)
 
       return { newBalance: nextBalance, streak, prize }
     },
