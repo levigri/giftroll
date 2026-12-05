@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import type { FastifyPluginAsync } from 'fastify'
 import { Bot, webhookCallback } from 'grammy'
 import { z } from 'zod'
@@ -22,10 +23,27 @@ const setupWebhookSchema = z.object({
 export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   const bot = new Bot(env.BOT_TOKEN)
   type BroadcastContent = { text: string; photoFileId?: string }
+  /** Кому отправляем: всем или игрокам, которые не заходили 3+ дня. */
+  type BroadcastAudience = 'all' | 'inactive'
   type BroadcastState =
     | { stage: 'awaiting_text' }
-    | { stage: 'awaiting_recipient_count'; content: BroadcastContent; totalUsers: number }
-    | { stage: 'awaiting_confirmation'; content: BroadcastContent; recipientLimit: number | null }
+    | {
+        stage: 'awaiting_audience'
+        content: BroadcastContent
+        counts: { all: number; inactive: number }
+      }
+    | {
+        stage: 'awaiting_recipient_count'
+        content: BroadcastContent
+        audience: BroadcastAudience
+        totalUsers: number
+      }
+    | {
+        stage: 'awaiting_confirmation'
+        content: BroadcastContent
+        audience: BroadcastAudience
+        recipientLimit: number | null
+      }
   let broadcastState: BroadcastState | null = null
   let broadcastRunning = false
 
@@ -34,6 +52,33 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
 
   const delay = (milliseconds: number): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, milliseconds))
+
+  /** Сколько дней тишины считаем «давно не заходил». */
+  const INACTIVE_DAYS = 3
+  // updatedAt трогается служебными апдейтами, поэтому последнюю активность считаем
+  // по реальным действиям пользователя в приложении.
+  const LAST_ACTIVITY_SQL = Prisma.raw(`GREATEST(
+    u."createdAt",
+    COALESCE((SELECT max(t."createdAt") FROM transactions t WHERE t."userId" = u.id), to_timestamp(0)),
+    COALESCE((SELECT max(c."createdAt") FROM case_opens c WHERE c."userId" = u.id), to_timestamp(0)),
+    COALESCE((SELECT max(a."createdAt") FROM upgrader_attempts a WHERE a."userId" = u.id), to_timestamp(0)),
+    COALESCE((SELECT max(p."joinedAt") FROM pvp_participants p WHERE p."userId" = u.id), to_timestamp(0)),
+    COALESCE((SELECT max(d."lastClaimedAt") FROM daily_bonuses d WHERE d."userId" = u.id), to_timestamp(0)),
+    COALESCE((SELECT max(i."createdAt") FROM inventory_items i WHERE i."userId" = u.id), to_timestamp(0))
+  )`)
+  const INACTIVE_USERS_WHERE = Prisma.sql`u."isBanned" = false AND ${LAST_ACTIVITY_SQL} < now() - make_interval(days => ${INACTIVE_DAYS}::int)`
+
+  const countInactiveUsers = async (): Promise<number> => {
+    const rows = await prisma.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*)::bigint AS count FROM users u WHERE ${INACTIVE_USERS_WHERE}
+    `
+    return Number(rows[0]?.count ?? 0n)
+  }
+
+  const findInactiveUserIds = async (): Promise<Array<{ id: bigint }>> =>
+    prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT u.id FROM users u WHERE ${INACTIVE_USERS_WHERE} ORDER BY u."createdAt" ASC
+    `
 
   bot.command('broadcast', async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return
@@ -81,8 +126,11 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         return
       }
 
-      const totalUsers = await prisma.user.count()
-      if (totalUsers === 0) {
+      const [allUsers, inactiveUsers] = await Promise.all([
+        prisma.user.count(),
+        countInactiveUsers(),
+      ])
+      if (allUsers === 0) {
         broadcastState = null
         await ctx.reply('В базе пока нет пользователей для рассылки.')
         return
@@ -92,8 +140,18 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         text: messageText,
         ...(photoFileId ? { photoFileId } : {}),
       }
-      broadcastState = { stage: 'awaiting_recipient_count', content, totalUsers }
-      await ctx.reply(`Скольким пользователям отправить? Напиши число от 1 до ${totalUsers} или «всем».\nЧтобы отменить — /cancel.`)
+      broadcastState = { stage: 'awaiting_audience', content, counts: { all: allUsers, inactive: inactiveUsers } }
+      await ctx.reply(
+        `Кому отправить?\n• Все пользователи — ${allUsers}\n• Не заходили ${INACTIVE_DAYS}+ дня — ${inactiveUsers}\n\nЧтобы отменить — /cancel.`,
+        {
+          reply_markup: {
+            inline_keyboard: [[
+              { text: `Все · ${allUsers}`, callback_data: 'admin_broadcast:audience:all' },
+              { text: `Не заходили ${INACTIVE_DAYS}+ дня · ${inactiveUsers}`, callback_data: 'admin_broadcast:audience:inactive' },
+            ]],
+          },
+        },
+      )
       return
     }
 
@@ -110,7 +168,12 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const recipientCount = recipientLimit ?? draft.totalUsers
-      broadcastState = { stage: 'awaiting_confirmation', content: draft.content, recipientLimit }
+      broadcastState = {
+        stage: 'awaiting_confirmation',
+        content: draft.content,
+        audience: draft.audience,
+        recipientLimit,
+      }
       const replyMarkup = {
         inline_keyboard: [[
           { text: `Опубликовать · ${recipientCount}`, callback_data: 'admin_broadcast:confirm' },
@@ -126,6 +189,37 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       }
       await ctx.reply(previewText, { reply_markup: replyMarkup })
     }
+  })
+
+  bot.callbackQuery(/^admin_broadcast:audience:(all|inactive)$/, async (ctx) => {
+    if (!isAdmin(ctx.from.id)) {
+      await ctx.answerCallbackQuery({ text: 'Недостаточно прав', show_alert: true })
+      return
+    }
+
+    const audience = ctx.match[1] === 'inactive' ? 'inactive' : 'all'
+    if (broadcastState?.stage !== 'awaiting_audience') {
+      await ctx.answerCallbackQuery({ text: 'Черновик устарел, начни заново: /broadcast', show_alert: true })
+      return
+    }
+
+    const { content, counts } = broadcastState
+    const totalUsers = audience === 'all' ? counts.all : counts.inactive
+    if (totalUsers === 0) {
+      broadcastState = null
+      await ctx.answerCallbackQuery({ text: 'В этой аудитории нет получателей', show_alert: true })
+      await ctx.editMessageText('В выбранной аудитории нет получателей. Рассылка отменена.').catch(() => undefined)
+      return
+    }
+
+    broadcastState = { stage: 'awaiting_recipient_count', content, audience, totalUsers }
+    await ctx.answerCallbackQuery({ text: audience === 'all' ? 'Все пользователи' : `Не заходили ${INACTIVE_DAYS}+ дня` })
+    await ctx
+      .editMessageText(
+        `Получателей: ${totalUsers}. Скольким отправить? Напиши число от 1 до ${totalUsers} или «всем».\nЧтобы отменить — /cancel.`,
+        { reply_markup: { inline_keyboard: [] } },
+      )
+      .catch(() => undefined)
   })
 
   bot.callbackQuery(/^admin_broadcast:(confirm|cancel)$/, async (ctx) => {
@@ -148,7 +242,7 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       return
     }
 
-    const { content, recipientLimit } = broadcastState
+    const { content, audience, recipientLimit } = broadcastState
     broadcastState = null
     broadcastRunning = true
     await ctx.answerCallbackQuery({ text: 'Запускаю рассылку' }).catch((error: unknown) => {
@@ -164,7 +258,9 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       let failed = 0
       let firstDeliveryError: string | null = null
       try {
-        const allUsers = await prisma.user.findMany({ select: { id: true } })
+        const allUsers = audience === 'inactive'
+          ? await findInactiveUserIds()
+          : await prisma.user.findMany({ select: { id: true } })
         // Перемешиваем список, чтобы при ограниченной рассылке не выбирать каждый раз
         // только одних и тех же пользователей в порядке ID.
         for (let index = allUsers.length - 1; index > 0; index -= 1) {
