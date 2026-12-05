@@ -351,7 +351,7 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
           return
         }
       }
-      setHistory(res)
+      void loadHistory()
     } catch (err: unknown) {
       console.error('[PVP] не удалось прочитать историю для результата:', err)
       showError(err)
@@ -359,7 +359,7 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
 
     setRound(null)
     setPhase('idle')
-  }, [showError])
+  }, [showError, loadHistory])
 
   /** Применяет снимок лобби: вход в раунд, докид и завершение (Баг №3). */
   const applyRound = useCallback(
