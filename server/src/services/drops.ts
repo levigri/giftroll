@@ -67,24 +67,11 @@ export async function getFeed(limit = 30): Promise<DropEvent[]> {
       ? { NOT: { userId: env.ADMIN_ID, id: { in: latestAdminDrops.map((drop) => drop.id) } } }
       : {}),
   }
-  const [feed, latestIceCream] = await Promise.all([
-    prisma.dropEvent.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-    }),
-    prisma.dropEvent.findFirst({
-      where: {
-        ...where,
-        itemType: 'NFT',
-        itemName: { equals: 'Ice Cream', mode: 'insensitive' },
-      },
-      orderBy: { createdAt: 'desc' },
-    }),
-  ])
-
-  if (!latestIceCream || feed.some((drop) => drop.id === latestIceCream.id)) return feed
-  return [latestIceCream, ...feed].slice(0, limit)
+  return prisma.dropEvent.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  })
 }
 
 /**
