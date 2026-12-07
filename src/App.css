@@ -1736,7 +1736,15 @@
 
 .live-feed__viewport {
   width: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+.live-feed__viewport::-webkit-scrollbar {
+  display: none;
 }
 
 .live-feed__track {
@@ -1746,11 +1754,6 @@
   list-style: none;
   margin: 0;
   padding: 0 2px;
-  animation: live-feed-marquee 30s linear infinite;
-}
-
-.live-feed:hover .live-feed__track {
-  animation-play-state: paused;
 }
 
 .live-feed__card {
@@ -1759,6 +1762,7 @@
   width: 68px;
   min-width: 68px;
   height: 78px;
+  scroll-snap-align: end;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -1803,17 +1807,6 @@
 
 .live-feed__price span {
   font-size: 8px;
-}
-
-@keyframes live-feed-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-feed__track {
-    animation: none;
-  }
 }
 
 /* ===== Мульти-открытие кейсов ×5 / ×10 ===== */
