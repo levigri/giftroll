@@ -5,9 +5,26 @@ import { prizeImage } from '../utils/assets'
 
 const POLL_MS = 3000
 
+interface LiveFeedCard {
+  drop: DropEvent
+  featured?: boolean
+}
+
+const iceCreamPromo: DropEvent = {
+  id: 'featured-ice-cream',
+  userId: '',
+  eventType: 'case',
+  itemName: 'Ice Cream',
+  itemEmoji: '🍦',
+  itemPrice: 364,
+  sourceName: null,
+  sourceEmoji: null,
+  createdAt: '',
+}
+
 /** Horizontal, anonymous feed that advances only when new drops arrive. */
 export default function LiveFeed() {
-  const [drops, setDrops] = useState<DropEvent[]>([])
+  const [drops, setDrops] = useState<LiveFeedCard[]>([])
   const viewportRef = useRef<HTMLDivElement>(null)
   const seenIdsRef = useRef<Set<string>>(new Set())
   const initializedRef = useRef(false)
@@ -31,7 +48,10 @@ export default function LiveFeed() {
         if (!initializedRef.current) {
           initializedRef.current = true
           for (const drop of ordered) seenIdsRef.current.add(drop.id)
-          setDrops(ordered.slice(-10))
+          setDrops([
+            { drop: iceCreamPromo, featured: true },
+            ...ordered.slice(-9).map((drop) => ({ drop })),
+          ])
           return
         }
 
@@ -39,7 +59,10 @@ export default function LiveFeed() {
         for (const drop of ordered) seenIdsRef.current.add(drop.id)
         if (additions.length > 0) {
           pendingScrollRef.current = 'smooth'
-          setDrops((current) => [...current, ...additions].slice(-10))
+          setDrops((current) => [
+            current[0] ?? { drop: iceCreamPromo, featured: true },
+            ...[...current.slice(1), ...additions.map((drop) => ({ drop }))].slice(-9),
+          ])
         }
       } catch {
         // Keep the previous feed on a temporary network error.
@@ -66,8 +89,9 @@ export default function LiveFeed() {
 
   if (drops.length === 0) return null
 
-  const renderDrop = (drop: DropEvent) => (
-    <li className="live-feed__card" key={drop.id}>
+  const renderDrop = ({ drop, featured }: LiveFeedCard) => (
+    <li className={`live-feed__card${featured ? ' live-feed__card--featured' : ''}`} key={drop.id}>
+      {featured && <span className="live-feed__badge">ПРИЗ</span>}
       <img src={prizeImage(drop.itemName, drop.itemEmoji)} alt={drop.itemName} className="live-feed__image" />
       <span className="live-feed__name" title={drop.itemName}>{drop.itemName}</span>
       <span className="live-feed__price">
