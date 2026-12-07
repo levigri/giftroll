@@ -7,6 +7,11 @@ import { getTaskDefinition, getTaskDefinitions } from '../services/taskDefinitio
 import { checkNicknameTask, NICKNAME_CLAIM_WINDOW_MS, NICKNAME_REWARD_INTERVAL_MS, nicknameRewardForLevel } from '../services/nickname.js'
 import { GameError } from '../services/game.js'
 import { logTransaction } from '../services/transaction.js'
+import {
+  claimMonthlyStoryCase,
+  getMonthlyStoryCaseState,
+  prepareMonthlyStoryCase,
+} from '../services/monthlyStoryCase.js'
 
 const DAILY_STREAK_TARGET = 7
 
@@ -19,7 +24,10 @@ interface TaskCompletion {
   nicknameVerificationUnavailable?: boolean
   telegramLevel?: number | null
   nextRewardAt?: string | null
+  nextAvailableAt?: string | null
   rewardExpiresAt?: string | null
+  monthlyAvailable?: boolean
+  monthlySharePrepared?: boolean
 }
 
 async function getDailyStreak(userId: bigint): Promise<number> {
@@ -82,6 +90,15 @@ async function checkTaskCompletion(
       })
       return { completed: count > 0 }
     }
+    case 'monthly_story_case': {
+      const state = await getMonthlyStoryCaseState(userId)
+      return {
+        completed: state.available && state.sharePrepared,
+        monthlyAvailable: state.available,
+        monthlySharePrepared: state.sharePrepared,
+        nextAvailableAt: state.nextAvailableAt?.toISOString() ?? null,
+      }
+    }
   }
 }
 
@@ -97,7 +114,14 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
     const claimedIds = new Set(claimedRows.map((row) => row.taskId))
     const availableTasks = (await getTaskDefinitions())
       .filter((task) => task.active !== false)
-      .sort((left, right) => Number(right.id === 'task-nickname') - Number(left.id === 'task-nickname'))
+      .sort((left, right) => {
+        const priority = (id: string) => id === 'task-nickname'
+          ? 0
+          : id === 'task-monthly-story-case'
+            ? 1
+            : 2
+        return priority(left.id) - priority(right.id)
+      })
 
     return {
       tasks: await Promise.all(
@@ -112,12 +136,18 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             reward: completion.reward ?? task.reward,
             emoji: task.emoji,
             completed: completion.completed,
-            claimed: task.type === 'nickname_streak' ? false : claimedIds.has(task.id),
+            claimed: task.type === 'nickname_streak'
+              ? false
+              : task.type === 'monthly_story_case'
+                ? !completion.monthlyAvailable
+                : claimedIds.has(task.id),
             progressCurrent: completion.progressCurrent,
             progressTarget: completion.progressTarget,
             completedByCount,
             maxCompletions: task.maxCompletions ?? null,
-            available,
+            available: task.type === 'monthly_story_case'
+              ? completion.monthlyAvailable ?? false
+              : available,
             type: task.type,
             channelUsername: task.channelUsername ?? null,
             nicknameHasProfile: completion.nicknameHasProfile,
@@ -125,6 +155,9 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             telegramLevel: completion.telegramLevel,
             nextRewardAt: completion.nextRewardAt,
             rewardExpiresAt: completion.rewardExpiresAt,
+            nextAvailableAt: completion.nextAvailableAt,
+            monthlySharePrepared: completion.monthlySharePrepared,
+            referralCode: task.type === 'monthly_story_case' ? `ref_${user.id.toString()}` : undefined,
           }
         }),
       ),
@@ -148,6 +181,30 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
         telegramLevel: completion.telegramLevel,
         nextRewardAt: completion.nextRewardAt,
         rewardExpiresAt: completion.rewardExpiresAt,
+        nextAvailableAt: completion.nextAvailableAt,
+      }
+    },
+  )
+
+  fastify.post(
+    '/api/tasks/monthly-story-case/prepare-story',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+
+      try {
+        const task = await getTaskDefinition('task-monthly-story-case')
+        if (!task || task.active === false) {
+          throw new GameError('TASK_INACTIVE', 'Ежемесячное задание сейчас недоступно', 403)
+        }
+        await prepareMonthlyStoryCase(user.id)
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof GameError) {
+          return reply.code(err.statusCode).send({ error: err.message, code: err.code })
+        }
+        throw err
       }
     },
   )
@@ -163,6 +220,16 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
         const task = await getTaskDefinition(request.params.id)
         if (!task) throw new GameError('TASK_NOT_FOUND', 'Задание не найдено', 404)
         if (task.active === false) throw new GameError('TASK_INACTIVE', 'Задание больше недоступно', 403)
+
+        if (task.type === 'monthly_story_case') {
+          const result = await claimMonthlyStoryCase(user.id)
+          return {
+            ok: true,
+            newBalance: result.newBalance,
+            reward: result.prize.amount,
+            prize: result.prize,
+          }
+        }
 
         const completion = await checkTaskCompletion(user.id, task, true)
         if (!completion.completed) {

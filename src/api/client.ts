@@ -463,3 +463,9 @@ export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {
   })
 }
 
+export async function prepareMonthlyStoryCase(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/tasks/monthly-story-case/prepare-story', {
+    method: 'POST',
+  })
+}
+

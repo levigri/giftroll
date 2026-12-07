@@ -62,6 +62,7 @@ model User {
   upgraderAttempts UpgraderAttempt[]
   winterEventProgress WinterEventProgress?
   winterEventLedger WinterEventLedger[]
+  monthlyStoryCaseProgress MonthlyStoryCaseProgress?
 
   @@index([referredBy])
   @@map("users")
@@ -223,6 +224,18 @@ model DailyBonus {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("daily_bonuses")
+}
+
+model MonthlyStoryCaseProgress {
+  userId          BigInt   @id
+  lastOpenedAt    DateTime?
+  sharePreparedAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("monthly_story_case_progress")
 }
 
 model PromoCode {

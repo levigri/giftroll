@@ -6,6 +6,7 @@ export type TaskType =
   | 'first_pvp'
   | 'daily_streak_7'
   | 'active_referral'
+  | 'monthly_story_case'
 
 export interface TaskDefinition {
   id: string
@@ -21,6 +22,14 @@ export interface TaskDefinition {
 }
 
 export const tasks: TaskDefinition[] = [
+  {
+    id: 'task-monthly-story-case',
+    title: 'Ежемесячный кейс в Stories',
+    description: 'Опубликуй баннер GiftRoll в Истории — на нём будет твоя персональная ссылка. Вернись и открой кейс.',
+    reward: 0,
+    emoji: '🎁',
+    type: 'monthly_story_case',
+  },
   {
     id: 'task-nickname',
     title: 'GiftRoll в профиле',
