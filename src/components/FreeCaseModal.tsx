@@ -300,7 +300,7 @@ export default function FreeCaseModal({
       successFeedback()
       onMonthlyClaimed(result)
     } catch (error) {
-      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть ежемесячный кейс')
+      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть кейс')
       errorFeedback()
       void refreshMonthlyCase()
     } finally {
@@ -394,42 +394,38 @@ export default function FreeCaseModal({
           </div>
         )}
 
-        <div className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition ${
-          monthlyCase?.available
-            ? 'border-violet-400/30 bg-violet-400/[0.07]'
+        <div className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 transition ${
+          monthlyCase && (!monthlyCase.available || monthlyCase.sharePrepared)
+            ? 'border-emerald-400/40 bg-emerald-400/10'
             : 'border-white/10 bg-white/5'
         }`}>
-          <img
-            src="/monthly-case-story.png"
-            alt="Баннер ежемесячного кейса"
-            className="h-12 w-10 shrink-0 rounded-lg object-cover"
-          />
+          {monthlyCase && (!monthlyCase.available || monthlyCase.sharePrepared) ? (
+            <CheckCircle size={20} className="shrink-0 text-green-500" />
+          ) : (
+            <Circle size={20} className="shrink-0 text-gray-500" />
+          )}
           <div className="min-w-0 flex-1">
-            <p className="m-0 text-sm font-extrabold text-white">Ежемесячный кейс</p>
+            <p className="m-0 text-sm font-extrabold text-white">Добавить в Историю</p>
             <p className="m-0 text-xs text-gray-400">
               {monthlyLoading
-                ? 'Проверяем доступность…'
+                ? 'Проверяем…'
                 : !monthlyCase
-                  ? 'Не удалось загрузить статус кейса'
+                  ? 'Не удалось загрузить задание'
                   : !monthlyCase.available
-                  ? `Снова доступен ${monthlyCase.nextAvailableAt
-                    ? new Date(monthlyCase.nextAvailableAt).toLocaleString('ru-RU', {
-                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                      })
-                    : 'через месяц'}`
-                  : monthlyCase.sharePrepared
-                    ? 'История подготовлена — вернись после публикации'
-                    : 'Добавь баннер и свою ссылку в Историю'}
+                    ? 'Выполнено'
+                    : monthlyCase.sharePrepared
+                      ? 'Опубликуй Историю и открой кейс'
+                      : 'Поделись баннером GiftRoll'}
             </p>
           </div>
           {monthlyCase?.available && (
             <button
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded-xl border border-violet-400/40 bg-violet-400/15 px-2.5 py-2 text-xs font-extrabold text-violet-200 transition hover:brightness-110"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#8A2BE2]/40 bg-[#8A2BE2]/20 px-3 py-2 text-xs font-extrabold text-violet-200 transition hover:brightness-110"
               onClick={() => void (monthlyCase.sharePrepared ? handleOpenMonthlyCase() : handleMonthlyStory())}
               disabled={monthlyLoading || monthlyBusy}
             >
-              {monthlyBusy ? '...' : monthlyCase.sharePrepared ? 'Открыть' : 'В Историю'}
+              {monthlyBusy ? '...' : monthlyCase.sharePrepared ? 'Открыть кейс' : 'Добавить в Историю'}
             </button>
           )}
         </div>
