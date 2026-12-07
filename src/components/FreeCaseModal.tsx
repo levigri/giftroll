@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle, Circle, Gift, Send, Share2 } from 'lucide-react'
-import type { ClaimDailyResponse } from '../api/types'
+import type { ClaimDailyResponse, MonthlyStoryCaseResult, MonthlyStoryCaseState } from '../api/types'
 import {
   checkSubscription,
   claimDaily,
+  claimMonthlyStoryCase,
+  getMonthlyStoryCase,
   getReferralStats,
+  prepareMonthlyStoryCase,
   prepareTelegramShare,
 } from '../api/client'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
@@ -15,6 +18,10 @@ const SHARE_TEXT = 'Залетай в GiftRoll! Открывай кейсы и �
 interface TelegramWebAppBridge {
   openTelegramLink?: (url: string) => void
   shareMessage?: (preparedMessageId: string, callback?: (sent: boolean) => void) => void
+  shareToStory?: (
+    mediaUrl: string,
+    params?: { text?: string; widget_link?: { url: string; name?: string } },
+  ) => void
 }
 
 function getTelegramWebApp(): TelegramWebAppBridge | undefined {
@@ -40,6 +47,9 @@ function openLink(url: string): void {
 export interface FreeCaseModalProps {
   onClose: () => void
   onClaimed: (result: ClaimDailyResponse) => void
+  onMonthlyClaimed: (result: MonthlyStoryCaseResult) => void
+  dailyAvailable: boolean
+  dailyAvailableAt: string | null
 }
 
 /**
@@ -47,7 +57,13 @@ export interface FreeCaseModalProps {
  * и нажатие «Поделиться». После успеха отдаём приз наверх — там крутится
  * та же анимация, что и для ежедневного бонуса.
  */
-export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps) {
+export default function FreeCaseModal({
+  onClose,
+  onClaimed,
+  onMonthlyClaimed,
+  dailyAvailable,
+  dailyAvailableAt,
+}: FreeCaseModalProps) {
   const [subscribed, setSubscribed] = useState<boolean | null>(null)
   const [subscriptionConfirmed, setSubscriptionConfirmed] = useState(false)
   const [shared, setShared] = useState(false)
@@ -57,6 +73,10 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
   const [sharePrepareError, setSharePrepareError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [monthlyCase, setMonthlyCase] = useState<MonthlyStoryCaseState | null>(null)
+  const [monthlyLoading, setMonthlyLoading] = useState(true)
+  const [monthlyBusy, setMonthlyBusy] = useState(false)
+  const [monthlyNotice, setMonthlyNotice] = useState<string | null>(null)
   const subscribeButtonClicked = useRef(false)
 
   const refreshSubscription = useCallback(async () => {
@@ -70,6 +90,16 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
       }
     } catch {
       // Сеть моргнула — оставляем прежнее значение, проверим при следующем фокусе.
+    }
+  }, [])
+
+  const refreshMonthlyCase = useCallback(async () => {
+    try {
+      setMonthlyCase(await getMonthlyStoryCase())
+    } catch (error) {
+      console.error('[GiftRoll] Failed to load monthly case state', error)
+    } finally {
+      setMonthlyLoading(false)
     }
   }, [])
 
@@ -99,11 +129,13 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
 
   useEffect(() => {
     void refreshSubscription()
+    void refreshMonthlyCase()
 
-    // Возврат из канала/шеринга: окно снова стало активным — перепроверяем подписку.
+    // Возврат из канала/шеринга: перепроверяем подписку и месячный кейс.
     const onFocus = () => {
       if (document.visibilityState === 'visible') {
         void refreshSubscription()
+        void refreshMonthlyCase()
       }
     }
     window.addEventListener('focus', onFocus)
@@ -112,7 +144,7 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [refreshSubscription])
+  }, [refreshSubscription, refreshMonthlyCase])
 
   useEffect(() => {
     let isWithinTimeout = true
@@ -123,7 +155,7 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
     void getReferralStats()
       .then((stats) => {
         if (!isWithinTimeout) return
-        const botUsername = import.meta.env.VITE_BOT_USERNAME?.trim() || 'Giftrollgamebot'
+        const botUsername = (import.meta.env.VITE_BOT_USERNAME?.trim() || 'Giftrollgamebot').replace(/^@/, '')
         setRefLink(`https://t.me/${botUsername}?startapp=${encodeURIComponent(stats.refCode)}`)
       })
       .catch((err: unknown) => console.error('Failed to load referral link', err))
@@ -229,6 +261,53 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
     }
   }
 
+  const handleMonthlyStory = async () => {
+    if (monthlyBusy || monthlyLoading || !monthlyCase?.available) return
+    const webApp = getTelegramWebApp()
+    if (!webApp?.shareToStory) {
+      setMonthlyNotice('Открой GiftRoll в актуальном Telegram, чтобы добавить баннер в Историю.')
+      errorFeedback()
+      return
+    }
+
+    const botUsername = (import.meta.env.VITE_BOT_USERNAME?.trim() || 'Giftrollgamebot').replace(/^@/, '')
+    const referralLink = `https://t.me/${botUsername}?startapp=${encodeURIComponent(monthlyCase.referralCode)}`
+    const imageUrl = new URL('/monthly-case-story.png', window.location.origin).toString()
+    setMonthlyBusy(true)
+    setMonthlyNotice(null)
+    try {
+      webApp.shareToStory(imageUrl, {
+        text: `🎁 Загляни в GiftRoll — открывай кейсы и выигрывай подарки! ${referralLink}`,
+        widget_link: { url: referralLink, name: 'Открыть GiftRoll' },
+      })
+      await prepareMonthlyStoryCase()
+      await refreshMonthlyCase()
+      setMonthlyNotice('Редактор Истории открыт. После публикации вернись и нажми «Открыть кейс».')
+    } catch (error) {
+      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть Истории')
+      errorFeedback()
+    } finally {
+      setMonthlyBusy(false)
+    }
+  }
+
+  const handleOpenMonthlyCase = async () => {
+    if (monthlyBusy || !monthlyCase?.available || !monthlyCase.sharePrepared) return
+    setMonthlyBusy(true)
+    setMonthlyNotice(null)
+    try {
+      const result = await claimMonthlyStoryCase()
+      successFeedback()
+      onMonthlyClaimed(result)
+    } catch (error) {
+      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть ежемесячный кейс')
+      errorFeedback()
+      void refreshMonthlyCase()
+    } finally {
+      setMonthlyBusy(false)
+    }
+  }
+
   return (
     <div className="roulette" role="dialog" aria-modal="true" aria-label="Бесплатный кейс">
       <div className="roulette__backdrop" onClick={onClose} />
@@ -239,6 +318,7 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
           Бесплатный кейс
         </h2>
 
+        {dailyAvailable ? (
         <div className="mb-1 flex flex-col gap-2">
           <div
             className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 transition ${
@@ -302,7 +382,63 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
               </button>
             )}
           </div>
+
         </div>
+        ) : (
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-center text-xs font-semibold text-gray-400">
+            Ежедневный кейс снова будет доступен{dailyAvailableAt
+              ? ` ${new Date(dailyAvailableAt).toLocaleString('ru-RU', {
+                  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                })}`
+              : ' позже'}
+          </div>
+        )}
+
+        <div className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition ${
+          monthlyCase?.available
+            ? 'border-violet-400/30 bg-violet-400/[0.07]'
+            : 'border-white/10 bg-white/5'
+        }`}>
+          <img
+            src="/monthly-case-story.png"
+            alt="Баннер ежемесячного кейса"
+            className="h-12 w-10 shrink-0 rounded-lg object-cover"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-sm font-extrabold text-white">Ежемесячный кейс</p>
+            <p className="m-0 text-xs text-gray-400">
+              {monthlyLoading
+                ? 'Проверяем доступность…'
+                : !monthlyCase
+                  ? 'Не удалось загрузить статус кейса'
+                  : !monthlyCase.available
+                  ? `Снова доступен ${monthlyCase.nextAvailableAt
+                    ? new Date(monthlyCase.nextAvailableAt).toLocaleString('ru-RU', {
+                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                      })
+                    : 'через месяц'}`
+                  : monthlyCase.sharePrepared
+                    ? 'История подготовлена — вернись после публикации'
+                    : 'Добавь баннер и свою ссылку в Историю'}
+            </p>
+          </div>
+          {monthlyCase?.available && (
+            <button
+              type="button"
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-violet-400/40 bg-violet-400/15 px-2.5 py-2 text-xs font-extrabold text-violet-200 transition hover:brightness-110"
+              onClick={() => void (monthlyCase.sharePrepared ? handleOpenMonthlyCase() : handleMonthlyStory())}
+              disabled={monthlyLoading || monthlyBusy}
+            >
+              {monthlyBusy ? '...' : monthlyCase.sharePrepared ? 'Открыть' : 'В Историю'}
+            </button>
+          )}
+        </div>
+
+        {monthlyNotice && (
+          <p className="m-0 rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-center text-xs font-bold text-violet-100">
+            {monthlyNotice}
+          </p>
+        )}
 
         {notice && (
           <p className="m-0 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-xs font-bold text-red-200">
@@ -310,14 +446,14 @@ export default function FreeCaseModal({ onClose, onClaimed }: FreeCaseModalProps
           </p>
         )}
 
-        <button
+        {dailyAvailable && <button
           type="button"
           className="gold-btn w-full py-3.5 text-base"
           disabled={busy || subscribed === null}
           onClick={() => void handleClaim()}
         >
           {busy ? 'Забираем…' : 'Забрать бонус'}
-        </button>
+        </button>}
 
         <button
           type="button"

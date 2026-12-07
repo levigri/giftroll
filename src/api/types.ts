@@ -259,7 +259,7 @@ export interface AdminTask {
   description: string
   reward: number
   emoji: string
-  type: 'channel_subscription' | 'amateur_case' | 'nickname_streak' | 'first_upgrade' | 'first_pvp' | 'daily_streak_7' | 'active_referral' | 'monthly_story_case'
+  type: 'channel_subscription' | 'amateur_case' | 'nickname_streak' | 'first_upgrade' | 'first_pvp' | 'daily_streak_7' | 'active_referral'
   target?: number
   channelUsername: string | null
   maxCompletions: number | null
@@ -399,9 +399,6 @@ export interface TaskItem {
   telegramLevel?: number | null
   nextRewardAt?: string | null
   rewardExpiresAt?: string | null
-  nextAvailableAt?: string | null
-  monthlySharePrepared?: boolean
-  referralCode?: string
 }
 
 export interface TasksResponse {
@@ -412,7 +409,18 @@ export interface ClaimTaskResponse {
   ok: boolean
   reward: number
   newBalance: number
-  prize?: DailyBonusPrize
+}
+
+export interface MonthlyStoryCaseState {
+  available: boolean
+  nextAvailableAt: string | null
+  sharePrepared: boolean
+  referralCode: string
+}
+
+export interface MonthlyStoryCaseResult {
+  newBalance: number
+  prize: DailyBonusPrize
 }
 
 /* ---------- Пополнение и рефералка ---------- */

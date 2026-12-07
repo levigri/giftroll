@@ -9,7 +9,6 @@ const TASK_TYPES: readonly TaskType[] = [
   'first_pvp',
   'daily_streak_7',
   'active_referral',
-  'monthly_story_case',
 ]
 
 function isTaskType(value: string): value is TaskType {

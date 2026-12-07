@@ -161,19 +161,13 @@ export default function CasesPage({
             {/* Бесплатный кейс (ежедневный бонус) — живёт в общем списке кейсов. */}
             <article
               role="button"
-              tabIndex={bonus.dailyAvailable ? 0 : -1}
-              aria-disabled={!bonus.dailyAvailable}
+              tabIndex={0}
+              aria-disabled={false}
               onClick={() => {
-                if (!bonus.dailyAvailable) {
-                  return
-                }
                 tapFeedback('light')
                 onOpenFreeCase()
               }}
               onKeyDown={(e) => {
-                if (!bonus.dailyAvailable) {
-                  return
-                }
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   tapFeedback('light')
@@ -183,7 +177,7 @@ export default function CasesPage({
               className={`glass-card group relative flex flex-col items-center gap-2 overflow-hidden p-3.5 text-center transition ${
                 bonus.dailyAvailable
                   ? 'cursor-pointer border-[#FFD700]/60 shadow-[0_0_26px_rgba(255,215,0,0.22)] hover:scale-[1.02] active:scale-[0.98]'
-                  : 'cursor-not-allowed opacity-55 grayscale'
+                  : 'cursor-pointer border-violet-400/30 opacity-80 hover:opacity-100 active:scale-[0.98]'
               }`}
             >
               <span className="absolute right-2 top-2 rounded-full border border-[#FFD700]/40 bg-[#FFD700]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FFD700]">
@@ -216,7 +210,7 @@ export default function CasesPage({
                     : 'border-white/10 bg-white/5 text-gray-400'
                 }`}
               >
-                {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Возвращайся позже'}
+                {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Ежемесячный кейс'}
               </div>
             </article>
 

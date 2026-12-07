@@ -13,6 +13,8 @@ import type {
   GameCurrency,
   InventoryItem,
   MeResponse,
+  MonthlyStoryCaseResult,
+  MonthlyStoryCaseState,
   MultiCaseOpenResponse,
   OpenCaseResponse,
   PvpCurrentResponse,
@@ -239,6 +241,22 @@ export async function claimDaily(): Promise<ClaimDailyResponse> {
   })
 }
 
+export async function getMonthlyStoryCase(): Promise<MonthlyStoryCaseState> {
+  return request<MonthlyStoryCaseState>('/api/daily-bonus/monthly-story-case')
+}
+
+export async function prepareMonthlyStoryCase(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/daily-bonus/monthly-story-case/prepare-story', {
+    method: 'POST',
+  })
+}
+
+export async function claimMonthlyStoryCase(): Promise<MonthlyStoryCaseResult> {
+  return request<MonthlyStoryCaseResult>('/api/daily-bonus/monthly-story-case/claim', {
+    method: 'POST',
+  })
+}
+
 /** Подписан ли игрок на канал @NewsGiftRoll (условие бесплатного кейса). */
 export async function checkSubscription(): Promise<{ subscribed: boolean }> {
   return request<{ subscribed: boolean }>('/api/daily-bonus/check-subscription', {
@@ -459,12 +477,6 @@ export async function claimWinterDaily(): Promise<ClaimWinterDailyResponse> {
 
 export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {
   return request<ClaimTaskResponse>(`/api/tasks/${encodeURIComponent(taskId)}/claim`, {
-    method: 'POST',
-  })
-}
-
-export async function prepareMonthlyStoryCase(): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/api/tasks/monthly-story-case/prepare-story', {
     method: 'POST',
   })
 }

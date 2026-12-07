@@ -10,7 +10,7 @@ export interface DailyBonusModalProps {
   winningPrize: DailyBonusPrize
   onClose: () => void
   /** Откуда пришли: ежедневный бесплатный кейс или бонусный кейс за депозит. */
-  source?: 'daily' | 'deposit' | 'promo'
+  source?: 'daily' | 'deposit' | 'promo' | 'monthly'
   /** Пояснение к урезанному бонусу (аккаунт без пополнений). */
   notice?: string | null
 }
@@ -77,6 +77,7 @@ export default function DailyBonusModal({
 }: DailyBonusModalProps) {
   const isDeposit = source === 'deposit'
   const isPromo = source === 'promo'
+  const isMonthly = source === 'monthly'
   const pool = isDeposit ? DEPOSIT_POOL : isPromo ? PROMO_POOL : DAILY_POOL
   const strip = useMemo(() => buildStrip(pool, winningPrize), [pool, winningPrize])
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -113,7 +114,7 @@ export default function DailyBonusModal({
       className="roulette"
       role="dialog"
       aria-modal="true"
-      aria-label={isDeposit ? DEPOSIT_BONUS_CASE.name : isPromo ? 'Промокод-кейс' : 'Ежедневный бонус'}
+      aria-label={isDeposit ? DEPOSIT_BONUS_CASE.name : isPromo ? 'Промокод-кейс' : isMonthly ? 'Ежемесячный кейс' : 'Ежедневный бонус'}
     >
       <div className="roulette__backdrop" onClick={onClose} />
 
@@ -128,7 +129,7 @@ export default function DailyBonusModal({
           ) : (
             <Gift size={18} className="text-[#FFD700]" />
           )}
-          {isDeposit ? DEPOSIT_BONUS_CASE.name : isPromo ? 'Промокод-кейс' : 'Ежедневный бонус'}
+          {isDeposit ? DEPOSIT_BONUS_CASE.name : isPromo ? 'Промокод-кейс' : isMonthly ? 'Ежемесячный кейс' : 'Ежедневный бонус'}
         </h2>
 
         <div className="roulette__stage">

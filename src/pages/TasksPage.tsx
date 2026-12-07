@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, CircleHelp, LoaderCircle, Star, Target, X } from 'lucide-react'
-import { ApiError, checkTask, claimTask, getTasks, prepareMonthlyStoryCase } from '../api/client'
+import { ApiError, checkTask, claimTask, getTasks } from '../api/client'
 import type { TaskItem } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
@@ -16,10 +16,6 @@ function openChannel(channelUsername?: string | null): void {
 
 interface TelegramTasksBridge {
   openTelegramLink?: (link: string) => void
-  shareToStory?: (
-    mediaUrl: string,
-    params?: { text?: string; widget_link?: { url: string; name?: string } },
-  ) => void
 }
 
 function getTelegramWebApp(): TelegramTasksBridge | undefined {
@@ -82,9 +78,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
       const result = await claimTask(task.id)
       onBalanceChange(result.newBalance)
       successFeedback()
-      setNotice(result.prize
-        ? `Кейс открыт: ${result.prize.emoji} ${result.prize.label} ⭐`
-        : `+${result.reward} ⭐ зачислено`)
+      setNotice(`+${result.reward} ⭐ зачислено`)
       await loadTasks()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
@@ -96,44 +90,6 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
           : err instanceof ApiError
             ? err.message
             : 'Не удалось забрать награду'
-      setError(message)
-      errorFeedback()
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  const handleMonthlyStoryShare = async (task: TaskItem) => {
-    tapFeedback('medium')
-    const webApp = getTelegramWebApp()
-    if (!webApp?.shareToStory) {
-      setError('Открой GiftRoll в актуальном Telegram, чтобы поделиться в Истории.')
-      errorFeedback()
-      return
-    }
-    if (!task.referralCode) {
-      setError('Не удалось загрузить персональную ссылку. Обнови задания.')
-      errorFeedback()
-      return
-    }
-
-    const botUsername = (import.meta.env.VITE_BOT_USERNAME?.trim() || 'Giftrollgamebot').replace(/^@/, '')
-    const referralLink = `https://t.me/${botUsername}?startapp=${encodeURIComponent(task.referralCode)}`
-    const storyImageUrl = new URL('/monthly-case-story.png', window.location.origin).toString()
-
-    setBusyId(task.id)
-    setError(null)
-    setNotice(null)
-    try {
-      webApp.shareToStory(storyImageUrl, {
-        text: `🎁 Загляни в GiftRoll — открывай кейсы и выигрывай подарки! ${referralLink}`,
-        widget_link: { url: referralLink, name: 'Открыть GiftRoll' },
-      })
-      await prepareMonthlyStoryCase()
-      await loadTasks()
-      setNotice('Редактор Истории открыт. После публикации вернись и нажми «Открыть кейс».')
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Не удалось открыть редактор Историй'
       setError(message)
       errorFeedback()
     } finally {
@@ -194,10 +150,8 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
             const busy = busyId === task.id
             return (
               <article key={task.id} className="glass-card flex items-center gap-3 p-3.5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/30 text-2xl">
-                  {task.type === 'monthly_story_case'
-                    ? <img src="/monthly-case-story.png" alt="Баннер ежемесячного кейса" className="h-full w-full object-cover" />
-                    : task.emoji}
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-black/30 text-2xl">
+                  {task.emoji}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="m-0 truncate text-[15px] font-extrabold text-white">{task.title}</h2>
@@ -213,13 +167,9 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                       <CircleHelp size={13} /> Подробнее
                     </button>
                   )}
-                  {task.type === 'monthly_story_case' ? (
-                    <div className="mb-2 text-xs font-extrabold text-[#FFD700]">🎁 Бесплатный кейс · 1 раз в месяц</div>
-                  ) : (
-                    <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
-                      <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 30 ⭐' : `+${task.reward} ⭐`}
-                    </div>
-                  )}
+                  <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
+                    <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 30 ⭐' : `+${task.reward} ⭐`}
+                  </div>
 
                   {task.progressTarget !== undefined && !task.completed && (
                     <div className="mb-2">
@@ -241,32 +191,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </p>
                   )}
 
-                  {task.type === 'monthly_story_case' ? (
-                    <div className="flex flex-col items-start gap-2">
-                      {!task.available ? (
-                        <span className="text-xs font-semibold text-gray-400">
-                          Следующий кейс: {task.nextAvailableAt
-                            ? new Date(task.nextAvailableAt).toLocaleString('ru-RU', {
-                                day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
-                              })
-                            : 'через месяц'}
-                        </span>
-                      ) : task.completed ? (
-                        <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
-                          {busy ? 'Открываем…' : 'Открыть кейс'}
-                        </button>
-                      ) : (
-                        <button type="button" className="ghost-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleMonthlyStoryShare(task)}>
-                          {busy ? 'Открываем Истории…' : 'Добавить в Историю'}
-                        </button>
-                      )}
-                      {task.available && (
-                        <p className="m-0 text-[10px] leading-snug text-gray-500">
-                          После публикации вернись сюда и нажми «Открыть кейс».
-                        </p>
-                      )}
-                    </div>
-                  ) : task.type === 'nickname_streak' ? (
+                  {task.type === 'nickname_streak' ? (
                     task.completed ? (
                       <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
                         {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}
