@@ -3,13 +3,9 @@ import type { DropEvent } from '../api/types'
 import { getDropsFeed } from '../api/client'
 import { prizeImage } from '../utils/assets'
 
-/** Период обновления ленты (3 сек). */
 const POLL_MS = 3000
-const MAX_DROPS = 3
 
-/**
- * Публичная лента NFT-дропов (строго до 3 последних записей).
- */
+/** Horizontal, anonymous ticker of recent gifts. */
 export default function LiveFeed() {
   const [drops, setDrops] = useState<DropEvent[]>([])
 
@@ -19,50 +15,47 @@ export default function LiveFeed() {
     const load = async () => {
       try {
         const next = await getDropsFeed(10)
-        if (cancelled) {
-          return
-        }
+        if (cancelled) return
         const iceCreamDrop = next.find((drop) => drop.itemName.trim().toLowerCase() === 'ice cream')
         const latestDrops = next.filter((drop) => drop.id !== iceCreamDrop?.id)
-        setDrops(iceCreamDrop ? [iceCreamDrop, ...latestDrops].slice(0, MAX_DROPS) : next.slice(0, MAX_DROPS))
+        setDrops(iceCreamDrop ? [iceCreamDrop, ...latestDrops] : next)
       } catch {
-        // Оставляем прежние данные при сетевой ошибке
+        // Keep the previous feed on a temporary network error.
       }
     }
 
     void load()
     const timer = window.setInterval(() => void load(), POLL_MS)
-
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
   }, [])
 
-  if (drops.length === 0) {
-    return null
-  }
+  if (drops.length === 0) return null
+
+  const renderDrop = (drop: DropEvent, copy: string) => (
+    <li className="live-feed__card" key={`${copy}-${drop.id}`}>
+      <img src={prizeImage(drop.itemName, drop.itemEmoji)} alt={drop.itemName} className="live-feed__image" />
+      <span className="live-feed__name" title={drop.itemName}>{drop.itemName}</span>
+      <span className="live-feed__price">
+        {drop.itemPrice.toLocaleString('ru-RU')} <span aria-label="звёзд">⭐</span>
+      </span>
+    </li>
+  )
 
   return (
-    <aside className="glass-card overflow-hidden px-3 py-2" aria-label="Лента дропов">
-      <div className="mb-1 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-        Live drops
+    <aside className="live-feed" aria-label="Лента последних выигрышей">
+      <div className="live-feed__head">
+        <span className="live-feed__dot" aria-hidden="true" />
+        <span className="live-feed__title">LIVE DROPS</span>
       </div>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {drops.map((drop) => (
-          <li key={drop.id} className="flex items-center gap-2 text-[11px] text-gray-300">
-            <img
-              src={prizeImage(drop.itemName, drop.itemEmoji)}
-              alt=""
-              className="h-5 w-5 rounded object-cover"
-            />
-            <span className="min-w-0 truncate">
-              Игрок выиграл {drop.itemName} — {drop.itemPrice}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="live-feed__viewport">
+        <ul className="live-feed__track" aria-label="Последние выигранные подарки">
+          {drops.map((drop) => renderDrop(drop, 'original'))}
+          {drops.map((drop) => renderDrop(drop, 'copy'))}
+        </ul>
+      </div>
     </aside>
   )
 }

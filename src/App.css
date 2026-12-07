@@ -1690,8 +1690,7 @@
   }
 }
 
-/* МОБИЛКА: фиксированная панель сверху (position: fixed; top: 56px; left/right),
-   полупрозрачный тёмный фон (rgba(0,0,0,0.7)), белый текст, до 3 записей вертикально */
+/* Компактная горизонтальная лента подарков без никнеймов победителей. */
 .live-feed {
   position: relative;
   top: auto;
@@ -1700,8 +1699,8 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 8px 12px;
+  gap: 7px;
+  padding: 8px 10px 9px;
   background-color: rgba(255, 255, 255, 0.05);
   color: #ffffff;
   border-radius: 16px;
@@ -1719,15 +1718,15 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: rgba(255, 255, 255, 0.85);
-  margin-bottom: 2px;
+  color: rgba(255, 255, 255, 0.58);
+  margin: 0 2px;
 }
 
 .live-feed__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: #ef4444;
+  background-color: #35e58b;
   animation: live-feed-pulse 1.6s ease-in-out infinite;
 }
 
@@ -1735,35 +1734,86 @@
   letter-spacing: 0.2px;
 }
 
-.live-feed__list {
+.live-feed__viewport {
+  width: 100%;
+  overflow: hidden;
+}
+
+.live-feed__track {
+  display: flex;
+  width: max-content;
+  gap: 8px;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 2px;
+  animation: live-feed-marquee 30s linear infinite;
+}
+
+.live-feed:hover .live-feed__track {
+  animation-play-state: paused;
+}
+
+.live-feed__card {
+  box-sizing: border-box;
   display: flex;
+  width: 68px;
+  min-width: 68px;
+  height: 78px;
   flex-direction: column;
-}
-
-.live-feed__row {
-  padding: 3px 0;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: #ffffff;
-  white-space: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  animation: live-drop-in 0.35s ease-out;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: linear-gradient(155deg, rgba(255,255,255,.09), rgba(255,255,255,.035));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
 }
 
-.live-feed__row:last-child {
-  border-bottom: none;
+.live-feed__image {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 5px rgba(0,0,0,.4));
 }
 
-.live-feed__text {
-  display: block;
-  white-space: nowrap;
+.live-feed__name {
+  width: 100%;
   overflow: hidden;
+  padding: 0 4px;
+  color: rgba(255,255,255,.68);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-feed__price {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.live-feed__price span {
+  font-size: 8px;
+}
+
+@keyframes live-feed-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-feed__track {
+    animation: none;
+  }
 }
 
 /* ===== Мульти-открытие кейсов ×5 / ×10 ===== */
