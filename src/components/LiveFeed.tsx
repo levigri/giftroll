@@ -31,7 +31,6 @@ export default function LiveFeed() {
         if (!initializedRef.current) {
           initializedRef.current = true
           for (const drop of ordered) seenIdsRef.current.add(drop.id)
-          pendingScrollRef.current = 'auto'
           setDrops(ordered.slice(-10))
           return
         }
