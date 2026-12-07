@@ -170,12 +170,12 @@ export async function claimWinterDaily(userId: bigint): Promise<{
   }
 
   return prisma.$transaction(async (tx) => {
+    const progress = await lockProgress(tx, userId)
     const completedDeposits = await tx.deposit.count({ where: { userId, status: 'completed' } })
-    if (completedDeposits === 0) {
-      return { snowballs: 0, streakDay: 0, alreadyClaimed: false, requiresDeposit: true }
+    if (completedDeposits === 0 && !progress.dailyStreakUnlocked) {
+      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: false, requiresDeposit: true }
     }
 
-    const progress = await lockProgress(tx, userId)
     const today = eventDateString(new Date())
     if (progress.lastStreakDate === today) {
       return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: true, requiresDeposit: false }
@@ -215,6 +215,7 @@ export async function getWinterEventState(userId: bigint) {
     prisma.winterEventProgress.count({ where: { snowballs: { gt: 0 }, ...publicUserFilter } }),
   ])
   const hasCompletedDeposit = completedDepositCount > 0
+  const dailyStreakEligible = hasCompletedDeposit || progress?.dailyStreakUnlocked === true
   const leaderboard = leaderboardRows.map((row, index) => ({
     rank: index + 1,
     username: row.user.username,
@@ -258,9 +259,10 @@ export async function getWinterEventState(userId: bigint) {
       snowballs: progress?.snowballs ?? 0,
       streakDay: streakIsCurrent ? progress?.streakDay ?? 0 : 0,
       hasCompletedDeposit,
+      dailyStreakEligible,
       dailyClaimAvailable:
-        isWinterEventActive() && hasCompletedDeposit && progress?.lastStreakDate !== today,
-      dailyClaimLocked: isWinterEventActive() && !hasCompletedDeposit,
+        isWinterEventActive() && dailyStreakEligible && progress?.lastStreakDate !== today,
+      dailyClaimLocked: isWinterEventActive() && !dailyStreakEligible,
       pvpRemainderStars: progress?.pvpRemainderStars ?? 0,
       caseSpendStars: progress?.caseSpendStars ?? 0,
       nextCaseMilestoneStars: null,

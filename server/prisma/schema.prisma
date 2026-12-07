@@ -308,6 +308,7 @@ model WinterEventProgress {
   snowballs           Int      @default(0)
   streakDay           Int      @default(0)
   lastStreakDate      String?
+  dailyStreakUnlocked Boolean  @default(false)
   caseSpendStars      Float    @default(0)
   caseMilestoneTier   Int      @default(0)
   pvpRemainderStars   Float    @default(0)

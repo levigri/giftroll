@@ -286,7 +286,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
               <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/65"><CalendarDays size={13} /> Ежедневная серия</p>
               <p className="mb-0 mt-1 text-3xl font-black tabular-nums text-white">{event.current.streakDay}<span className="ml-1 text-sm text-gray-500">/ 5</span></p>
               <p className="mb-0 mt-1 text-[10px] leading-snug text-gray-500">
-                {!event.current.hasCompletedDeposit
+                {!event.current.dailyStreakEligible
                   ? 'Пополните баланс один раз на любую сумму, чтобы получать снежки за стрик.'
                   : event.current.dailyClaimAvailable
                     ? 'Забирай снежок сегодня'
@@ -305,7 +305,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
               {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Snowflake size={17} />}
               {busy
                 ? 'Зачисляем…'
-                : !event.current.hasCompletedDeposit
+                : !event.current.dailyStreakEligible
                   ? 'Пополните баланс для стрика'
                   : event.current.dailyClaimAvailable
                     ? 'Забрать снежок сегодня'

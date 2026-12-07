@@ -28,6 +28,12 @@ const taskUpdateSchema = z.object({
 }).refine((value) => Object.keys(value).length > 0)
 
 const banSchema = z.object({ reason: z.string().trim().min(1).max(160) })
+const winterGrantSchema = z.object({
+  snowballs: z.number().int().min(0).max(100_000).default(0),
+  unlockDailyStreak: z.boolean().default(false),
+}).refine((value) => value.snowballs > 0 || value.unlockDailyStreak, {
+  message: 'Укажи снежинки или разреши ежедневную серию',
+})
 
 async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const user = request.telegramUser
@@ -61,6 +67,40 @@ async function getDevUserIds(): Promise<bigint[]> {
 }
 
 export const adminRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.post<{ Params: { id: string }; Body: unknown }>(
+    '/api/admin/winter-event/users/:id/grant',
+    { preHandler: adminPreHandler },
+    async (request, reply) => {
+      const id = parseTelegramId(request.params.id)
+      if (id === null) return reply.code(400).send({ error: 'Некорректный Telegram ID', code: 'INVALID_USER_ID' })
+      const parsed = winterGrantSchema.safeParse(request.body)
+      if (!parsed.success) return reply.code(400).send({ error: 'Некорректная награда турнира', code: 'VALIDATION_ERROR' })
+      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, username: true } })
+      if (!target) return reply.code(404).send({ error: 'Игрок не найден', code: 'USER_NOT_FOUND' })
+
+      const { snowballs, unlockDailyStreak } = parsed.data
+      const progress = await prisma.$transaction(async (tx) => {
+        await tx.winterEventProgress.upsert({ where: { userId: id }, create: { userId: id }, update: {} })
+        await tx.$queryRaw`SELECT "userId" FROM winter_event_progress WHERE "userId" = ${id} FOR UPDATE`
+        if (snowballs > 0) {
+          const sourceId = `admin:${randomUUID()}`
+          await tx.winterEventLedger.create({
+            data: { userId: id, sourceType: 'ADMIN', sourceId, snowballs, starsAmount: 0 },
+          })
+        }
+        return tx.winterEventProgress.update({
+          where: { userId: id },
+          data: {
+            ...(snowballs > 0 ? { snowballs: { increment: snowballs } } : {}),
+            ...(unlockDailyStreak ? { dailyStreakUnlocked: true } : {}),
+          },
+          select: { snowballs: true, dailyStreakUnlocked: true },
+        })
+      })
+      return { ok: true, userId: id.toString(), username: target.username, ...progress }
+    },
+  )
+
   fastify.get('/api/admin/bans', { preHandler: adminPreHandler }, async () => {
     const users = await prisma.user.findMany({
       where: { isBanned: true },

@@ -48,6 +48,7 @@ export interface WinterEventState {
     snowballs: number
     streakDay: number
     hasCompletedDeposit: boolean
+    dailyStreakEligible: boolean
     dailyClaimAvailable: boolean
     dailyClaimLocked: boolean
     pvpRemainderStars: number
