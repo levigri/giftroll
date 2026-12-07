@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle, Circle, Gift, Send, Share2 } from 'lucide-react'
-import type { ClaimDailyResponse, MonthlyStoryCaseResult, MonthlyStoryCaseState } from '../api/types'
+import type { ClaimDailyResponse, MonthlyStoryCaseState } from '../api/types'
 import {
   checkSubscription,
   claimDaily,
-  claimMonthlyStoryCase,
   getMonthlyStoryCase,
   getReferralStats,
   prepareMonthlyStoryCase,
@@ -47,7 +46,6 @@ function openLink(url: string): void {
 export interface FreeCaseModalProps {
   onClose: () => void
   onClaimed: (result: ClaimDailyResponse) => void
-  onMonthlyClaimed: (result: MonthlyStoryCaseResult) => void
   dailyAvailable: boolean
   dailyAvailableAt: string | null
 }
@@ -60,7 +58,6 @@ export interface FreeCaseModalProps {
 export default function FreeCaseModal({
   onClose,
   onClaimed,
-  onMonthlyClaimed,
   dailyAvailable,
   dailyAvailableAt,
 }: FreeCaseModalProps) {
@@ -237,6 +234,11 @@ export default function FreeCaseModal({
       setNotice('Нажми «Поделиться», чтобы забрать бонус')
       return
     }
+    if (monthlyCase?.available && !monthlyCase.sharePrepared) {
+      errorFeedback()
+      setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
+      return
+    }
 
     setBusy(true)
     setNotice(null)
@@ -253,6 +255,9 @@ export default function FreeCaseModal({
         setNotice('Сначала подпишись на канал')
       } else if (code === 'BONUS_NOT_READY') {
         setNotice('Бонус ещё не доступен')
+      } else if (code === 'STORY_SHARE_REQUIRED') {
+        setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
+        void refreshMonthlyCase()
       } else {
         setNotice(err instanceof Error ? err.message : 'Не удалось забрать бонус')
       }
@@ -282,27 +287,10 @@ export default function FreeCaseModal({
       })
       await prepareMonthlyStoryCase()
       await refreshMonthlyCase()
-      setMonthlyNotice('Редактор Истории открыт. После публикации вернись и нажми «Открыть кейс».')
+      setMonthlyNotice('После публикации вернись и нажми «Забрать бонус».')
     } catch (error) {
       setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть Истории')
       errorFeedback()
-    } finally {
-      setMonthlyBusy(false)
-    }
-  }
-
-  const handleOpenMonthlyCase = async () => {
-    if (monthlyBusy || !monthlyCase?.available || !monthlyCase.sharePrepared) return
-    setMonthlyBusy(true)
-    setMonthlyNotice(null)
-    try {
-      const result = await claimMonthlyStoryCase()
-      successFeedback()
-      onMonthlyClaimed(result)
-    } catch (error) {
-      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть кейс')
-      errorFeedback()
-      void refreshMonthlyCase()
     } finally {
       setMonthlyBusy(false)
     }
@@ -394,11 +382,7 @@ export default function FreeCaseModal({
           </div>
         )}
 
-        <div className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 transition ${
-          monthlyCase && (!monthlyCase.available || monthlyCase.sharePrepared)
-            ? 'border-emerald-400/40 bg-emerald-400/10'
-            : 'border-white/10 bg-white/5'
-        }`}>
+        <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
           {monthlyCase && (!monthlyCase.available || monthlyCase.sharePrepared) ? (
             <CheckCircle size={20} className="shrink-0 text-green-500" />
           ) : (
@@ -414,18 +398,18 @@ export default function FreeCaseModal({
                   : !monthlyCase.available
                     ? 'Выполнено'
                     : monthlyCase.sharePrepared
-                      ? 'Опубликуй Историю и открой кейс'
+                      ? 'Готово — забери бесплатный кейс'
                       : 'Поделись баннером GiftRoll'}
             </p>
           </div>
-          {monthlyCase?.available && (
+          {monthlyCase?.available && !monthlyCase.sharePrepared && (
             <button
               type="button"
               className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#8A2BE2]/40 bg-[#8A2BE2]/20 px-3 py-2 text-xs font-extrabold text-violet-200 transition hover:brightness-110"
-              onClick={() => void (monthlyCase.sharePrepared ? handleOpenMonthlyCase() : handleMonthlyStory())}
+              onClick={() => void handleMonthlyStory()}
               disabled={monthlyLoading || monthlyBusy}
             >
-              {monthlyBusy ? '...' : monthlyCase.sharePrepared ? 'Открыть кейс' : 'Добавить в Историю'}
+              {monthlyBusy ? '...' : 'Добавить в Историю'}
             </button>
           )}
         </div>
@@ -445,7 +429,7 @@ export default function FreeCaseModal({
         {dailyAvailable && <button
           type="button"
           className="gold-btn w-full py-3.5 text-base"
-          disabled={busy || subscribed === null}
+          disabled={busy || subscribed === null || monthlyLoading}
           onClick={() => void handleClaim()}
         >
           {busy ? 'Забираем…' : 'Забрать бонус'}

@@ -210,7 +210,7 @@ export default function CasesPage({
                     : 'border-white/10 bg-white/5 text-gray-400'
                 }`}
               >
-                {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Ежемесячный кейс'}
+                {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Открыть бесплатный кейс'}
               </div>
             </article>
 

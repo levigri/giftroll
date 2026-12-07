@@ -418,11 +418,6 @@ export interface MonthlyStoryCaseState {
   referralCode: string
 }
 
-export interface MonthlyStoryCaseResult {
-  newBalance: number
-  prize: DailyBonusPrize
-}
-
 /* ---------- Пополнение и рефералка ---------- */
 
 export interface DepositInvoiceResponse {

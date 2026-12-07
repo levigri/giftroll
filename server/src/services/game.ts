@@ -18,6 +18,7 @@ import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
 import { logTransaction } from './transaction.js'
 import { recordWinterCaseSpend } from './winterEvent.js'
+import { completeMonthlyStoryTaskIfRequired } from './monthlyStoryCase.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -407,6 +408,10 @@ export async function claimDaily(userId: bigint): Promise<{
       if (existing && now.getTime() - existing.lastClaimedAt.getTime() < ONE_DAY_MS) {
         throw new GameError('BONUS_NOT_READY', 'Бонус ещё не доступен', 400)
       }
+
+      // Если месячное задание Stories наступило, оно открывает обычный
+      // ежедневный кейс после публикации истории. Отдельного приза нет.
+      await completeMonthlyStoryTaskIfRequired(tx, userId, now)
 
       const completedDeposits = await tx.deposit.count({
         where: { userId, status: 'completed' },

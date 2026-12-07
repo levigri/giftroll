@@ -5,7 +5,7 @@ import {
   useTonWallet,
 } from '@tonconnect/ui-react'
 import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Snowflake, Star, Target, Trophy, User } from 'lucide-react'
-import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, MonthlyStoryCaseResult, Prize, TransactionEntry } from './api/types'
+import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, Prize, TransactionEntry } from './api/types'
 import { connectMarketPriceStream } from './api/marketPrices'
 import {
   ApiError,
@@ -191,7 +191,7 @@ function App() {
   const [dailyBonusNotice, setDailyBonusNotice] = useState<string | null>(null)
   const [showDailyBonus, setShowDailyBonus] = useState(false)
   /** Какой кейс крутим: ежедневный, месячный или бонусный за депозит. */
-  const [dailyBonusSource, setDailyBonusSource] = useState<'daily' | 'deposit' | 'monthly'>('daily')
+  const [dailyBonusSource, setDailyBonusSource] = useState<'daily' | 'deposit'>('daily')
   /** Модалка условий бесплатного кейса (подписка + шеринг). */
   const [showFreeCase, setShowFreeCase] = useState(false)
   /** Баннер «бесплатный кейс за 24 часа готов» при входе. */
@@ -452,15 +452,6 @@ function App() {
     setDailyBonusSource('daily')
     setDailyBonusPrize(result.prize)
     setDailyBonusNotice(result.notice ?? null)
-    setShowDailyBonus(true)
-  }
-
-  const handleMonthlyStoryCaseClaimed = (result: MonthlyStoryCaseResult) => {
-    setShowFreeCase(false)
-    setMe((prev) => (prev ? { ...prev, balance: result.newBalance } : null))
-    setDailyBonusSource('monthly')
-    setDailyBonusPrize(result.prize)
-    setDailyBonusNotice(null)
     setShowDailyBonus(true)
   }
 
@@ -1126,7 +1117,6 @@ function App() {
             setShowFreeCase(false)
           }}
           onClaimed={handleDailyBonusClaimed}
-          onMonthlyClaimed={handleMonthlyStoryCaseClaimed}
           dailyAvailable={me?.dailyBonusAvailable ?? false}
           dailyAvailableAt={me?.dailyBonusAvailableAt ?? null}
         />

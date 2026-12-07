@@ -4,7 +4,6 @@ import { prisma } from '../db/prisma.js'
 import { claimDaily, claimFreeCase, GameError } from '../services/game.js'
 import { checkChannelSubscription } from '../services/bot.js'
 import {
-  claimMonthlyStoryCase,
   getMonthlyStoryCaseState,
   prepareMonthlyStoryCase,
 } from '../services/monthlyStoryCase.js'
@@ -36,23 +35,6 @@ export const dailyBonusRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         await prepareMonthlyStoryCase(user.id)
         return { ok: true }
-      } catch (err) {
-        if (err instanceof GameError) {
-          return reply.code(err.statusCode).send({ error: err.message, code: err.code })
-        }
-        throw err
-      }
-    },
-  )
-
-  fastify.post(
-    '/api/daily-bonus/monthly-story-case/claim',
-    { preHandler: authenticateTelegram },
-    async (request, reply) => {
-      const user = request.telegramUser
-      if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
-      try {
-        return await claimMonthlyStoryCase(user.id)
       } catch (err) {
         if (err instanceof GameError) {
           return reply.code(err.statusCode).send({ error: err.message, code: err.code })

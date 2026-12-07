@@ -13,7 +13,6 @@ import type {
   GameCurrency,
   InventoryItem,
   MeResponse,
-  MonthlyStoryCaseResult,
   MonthlyStoryCaseState,
   MultiCaseOpenResponse,
   OpenCaseResponse,
@@ -247,12 +246,6 @@ export async function getMonthlyStoryCase(): Promise<MonthlyStoryCaseState> {
 
 export async function prepareMonthlyStoryCase(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/daily-bonus/monthly-story-case/prepare-story', {
-    method: 'POST',
-  })
-}
-
-export async function claimMonthlyStoryCase(): Promise<MonthlyStoryCaseResult> {
-  return request<MonthlyStoryCaseResult>('/api/daily-bonus/monthly-story-case/claim', {
     method: 'POST',
   })
 }
