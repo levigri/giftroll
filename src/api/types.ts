@@ -329,7 +329,6 @@ export interface MultiCaseOpenResponse {
 export interface DropEvent {
   id: string
   userId: string
-  username: string | null
   eventType: 'case' | 'pvp' | 'upgrader'
   itemName: string
   itemEmoji: string | null

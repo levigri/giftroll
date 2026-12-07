@@ -61,16 +61,30 @@ export async function getFeed(limit = 30): Promise<DropEvent[]> {
         select: { id: true },
       })
 
-  return prisma.dropEvent.findMany({
-    where: {
-      OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
-      ...(env.ADMIN_ID !== undefined
-        ? { NOT: { userId: env.ADMIN_ID, id: { in: latestAdminDrops.map((drop) => drop.id) } } }
-        : {}),
-    },
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-  })
+  const where = {
+    OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
+    ...(env.ADMIN_ID !== undefined
+      ? { NOT: { userId: env.ADMIN_ID, id: { in: latestAdminDrops.map((drop) => drop.id) } } }
+      : {}),
+  }
+  const [feed, latestIceCream] = await Promise.all([
+    prisma.dropEvent.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    }),
+    prisma.dropEvent.findFirst({
+      where: {
+        ...where,
+        itemType: 'NFT',
+        itemName: { equals: 'Ice Cream', mode: 'insensitive' },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ])
+
+  if (!latestIceCream || feed.some((drop) => drop.id === latestIceCream.id)) return feed
+  return [latestIceCream, ...feed].slice(0, limit)
 }
 
 /**
@@ -95,7 +109,6 @@ export async function getUsername(userId: bigint): Promise<string> {
 export interface DropEventView {
   id: string
   userId: string
-  username: string | null
   eventType: string
   itemName: string
   itemType: string | null
@@ -110,7 +123,6 @@ export function toDropView(drop: DropEvent): DropEventView {
   return {
     id: drop.id,
     userId: drop.userId.toString(),
-    username: drop.username,
     eventType: drop.eventType,
     itemName: drop.itemName,
     itemType: drop.itemType,

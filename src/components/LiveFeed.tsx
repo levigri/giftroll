@@ -22,7 +22,9 @@ export default function LiveFeed() {
         if (cancelled) {
           return
         }
-        setDrops(next.slice(0, MAX_DROPS))
+        const iceCreamDrop = next.find((drop) => drop.itemName.trim().toLowerCase() === 'ice cream')
+        const latestDrops = next.filter((drop) => drop.id !== iceCreamDrop?.id)
+        setDrops(iceCreamDrop ? [iceCreamDrop, ...latestDrops].slice(0, MAX_DROPS) : next.slice(0, MAX_DROPS))
       } catch {
         // Оставляем прежние данные при сетевой ошибке
       }
@@ -56,7 +58,7 @@ export default function LiveFeed() {
               className="h-5 w-5 rounded object-cover"
             />
             <span className="min-w-0 truncate">
-              {drop.username ?? 'Игрок'} выиграл {drop.itemName} — {drop.itemPrice}
+              Игрок выиграл {drop.itemName} — {drop.itemPrice}
             </span>
           </li>
         ))}
