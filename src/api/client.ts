@@ -250,6 +250,12 @@ export async function prepareMonthlyStoryCase(): Promise<{ ok: boolean }> {
   })
 }
 
+export async function resetMonthlyStoryTask(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/daily-bonus/monthly-story-case/reset-story', {
+    method: 'POST',
+  })
+}
+
 /** Подписан ли игрок на канал @NewsGiftRoll (условие бесплатного кейса). */
 export async function checkSubscription(): Promise<{ subscribed: boolean }> {
   return request<{ subscribed: boolean }>('/api/daily-bonus/check-subscription', {

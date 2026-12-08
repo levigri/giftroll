@@ -8,6 +8,7 @@ import {
   getReferralStats,
   prepareMonthlyStoryCase,
   prepareTelegramShare,
+  resetMonthlyStoryTask,
 } from '../api/client'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
@@ -92,13 +93,32 @@ export default function FreeCaseModal({
 
   const refreshMonthlyCase = useCallback(async () => {
     try {
-      setMonthlyCase(await getMonthlyStoryCase())
+      const state = await getMonthlyStoryCase()
+      setMonthlyCase(state)
+      if (state.sharePrepared) {
+        setMonthlyNotice('Готово — нажми «Забрать бонус».')
+      } else if (!state.sharePending) {
+        setMonthlyNotice(null)
+      }
     } catch (error) {
       console.error('[GiftRoll] Failed to load monthly case state', error)
     } finally {
       setMonthlyLoading(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!monthlyCase) return
+    const target = monthlyCase.sharePending
+      ? monthlyCase.shareReadyAt
+      : monthlyCase.sharePrepared
+        ? monthlyCase.shareExpiresAt
+        : null
+    if (!target) return
+    const delay = Math.max(0, Date.parse(target) - Date.now()) + 50
+    const timer = window.setTimeout(() => void refreshMonthlyCase(), delay)
+    return () => window.clearTimeout(timer)
+  }, [monthlyCase, refreshMonthlyCase])
 
   useEffect(() => {
     let isMounted = true
@@ -234,6 +254,11 @@ export default function FreeCaseModal({
       setNotice('Нажми «Поделиться», чтобы забрать бонус')
       return
     }
+    if (monthlyCase?.available && monthlyCase.sharePending) {
+      errorFeedback()
+      setMonthlyNotice('Подожди 5 секунд после нажатия «Добавить в Историю».')
+      return
+    }
     if (monthlyCase?.available && !monthlyCase.sharePrepared) {
       errorFeedback()
       setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
@@ -258,6 +283,9 @@ export default function FreeCaseModal({
       } else if (code === 'STORY_SHARE_REQUIRED') {
         setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
         void refreshMonthlyCase()
+      } else if (code === 'STORY_SHARE_PENDING') {
+        setMonthlyNotice('Подожди 5 секунд после нажатия «Добавить в Историю».')
+        void refreshMonthlyCase()
       } else {
         setNotice(err instanceof Error ? err.message : 'Не удалось забрать бонус')
       }
@@ -267,7 +295,7 @@ export default function FreeCaseModal({
   }
 
   const handleMonthlyStory = async () => {
-    if (monthlyBusy || monthlyLoading || !monthlyCase?.available) return
+    if (monthlyBusy || monthlyLoading || !dailyAvailable || !monthlyCase?.available) return
     const webApp = getTelegramWebApp()
     if (!webApp?.shareToStory) {
       setMonthlyNotice('Открой GiftRoll в актуальном Telegram, чтобы добавить баннер в Историю.')
@@ -286,8 +314,8 @@ export default function FreeCaseModal({
         widget_link: { url: referralLink, name: 'Открыть GiftRoll' },
       })
       await prepareMonthlyStoryCase()
+      setMonthlyNotice('Подожди 5 секунд, затем нажми «Забрать бонус».')
       await refreshMonthlyCase()
-      setMonthlyNotice('После публикации вернись и нажми «Забрать бонус».')
     } catch (error) {
       setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть Истории')
       errorFeedback()
@@ -296,9 +324,20 @@ export default function FreeCaseModal({
     }
   }
 
+  const handleClose = () => {
+    if (busy || monthlyBusy) return
+    if (monthlyCase?.available && (monthlyCase.sharePrepared || monthlyCase.sharePending)) {
+      void resetMonthlyStoryTask().catch((error: unknown) => {
+        console.warn('[GiftRoll] Failed to reset unfinished Story task', error)
+      })
+    }
+    tapFeedback('light')
+    onClose()
+  }
+
   return (
     <div className="roulette" role="dialog" aria-modal="true" aria-label="Бесплатный кейс">
-      <div className="roulette__backdrop" onClick={onClose} />
+      <div className="roulette__backdrop" onClick={handleClose} />
 
       <div className="roulette__panel">
         <h2 className="roulette__title inline-flex items-center justify-center gap-2">
@@ -382,8 +421,8 @@ export default function FreeCaseModal({
           </div>
         )}
 
-        <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
-          {monthlyCase && (!monthlyCase.available || monthlyCase.sharePrepared) ? (
+        {monthlyCase?.available && <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+          {monthlyCase.sharePrepared ? (
             <CheckCircle size={20} className="shrink-0 text-green-500" />
           ) : (
             <Circle size={20} className="shrink-0 text-gray-500" />
@@ -391,18 +430,16 @@ export default function FreeCaseModal({
           <div className="min-w-0 flex-1">
             <p className="m-0 text-sm font-extrabold text-white">Добавить в Историю</p>
             <p className="m-0 text-xs text-gray-400">
-              {monthlyLoading
-                ? 'Проверяем…'
-                : !monthlyCase
-                  ? 'Не удалось загрузить задание'
-                  : !monthlyCase.available
-                    ? 'Выполнено'
-                    : monthlyCase.sharePrepared
-                      ? 'Готово — забери бесплатный кейс'
-                      : 'Поделись баннером GiftRoll'}
+              {!dailyAvailable
+                ? 'Дождись доступности бесплатного кейса'
+                : monthlyCase.sharePending
+                  ? 'Проверяем задание — подожди 5 секунд'
+                  : monthlyCase.sharePrepared
+                    ? 'Готово — забери бесплатный кейс'
+                    : 'Поделись баннером GiftRoll'}
             </p>
           </div>
-          {monthlyCase?.available && !monthlyCase.sharePrepared && (
+          {dailyAvailable && !monthlyCase.sharePrepared && !monthlyCase.sharePending && (
             <button
               type="button"
               className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#8A2BE2]/40 bg-[#8A2BE2]/20 px-3 py-2 text-xs font-extrabold text-violet-200 transition hover:brightness-110"
@@ -412,7 +449,7 @@ export default function FreeCaseModal({
               {monthlyBusy ? '...' : 'Добавить в Историю'}
             </button>
           )}
-        </div>
+        </div>}
 
         {monthlyNotice && (
           <p className="m-0 rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-center text-xs font-bold text-violet-100">
@@ -429,7 +466,7 @@ export default function FreeCaseModal({
         {dailyAvailable && <button
           type="button"
           className="gold-btn w-full py-3.5 text-base"
-          disabled={busy || subscribed === null || monthlyLoading}
+          disabled={busy || subscribed === null || monthlyLoading || monthlyCase?.sharePending}
           onClick={() => void handleClaim()}
         >
           {busy ? 'Забираем…' : 'Забрать бонус'}
@@ -438,10 +475,7 @@ export default function FreeCaseModal({
         <button
           type="button"
           className="ghost-btn w-full py-2.5 text-sm"
-          onClick={() => {
-            tapFeedback('light')
-            onClose()
-          }}
+          onClick={handleClose}
         >
           Закрыть
         </button>

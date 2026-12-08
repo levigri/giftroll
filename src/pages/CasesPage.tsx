@@ -352,6 +352,11 @@ export default function CasesPage({
                       До 1 января
                     </span>
                   )}
+                  {isWinter && (
+                    <span className="absolute right-2 top-2 z-10 rounded-full border border-sky-300/45 bg-sky-400/20 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-100">
+                      -50%
+                    </span>
+                  )}
                   <div className="relative mt-1 flex h-24 w-24 items-center justify-center">
                     <img
                       src={bestPrizeImg}
@@ -373,8 +378,13 @@ export default function CasesPage({
 
                   <h3 className="m-0 text-[15px] font-extrabold text-white">{caseItem.name}</h3>
 
-                  <div className={`flex items-center gap-1 text-sm font-extrabold ${currencyColorClass(gameCurrency)}`}>
-                    {formatCurrency(caseItem.price, gameCurrency)}
+                  <div className={`flex items-center gap-1 text-sm font-extrabold ${currencyColorClass(gameCurrency)} ${isWinter ? 'flex-col' : ''}`}>
+                    {isWinter && (
+                      <span className="text-[10px] font-bold text-gray-500 line-through">
+                        {formatCurrency(toCurrencyAmount(300, gameCurrency, conversionFactor), gameCurrency)}
+                      </span>
+                    )}
+                    <span>{formatCurrency(caseItem.price, gameCurrency)}</span>
                   </div>
 
                   <div className="mt-1 flex w-full items-center justify-center rounded-xl border border-white/10 bg-white/5 py-1.5 text-xs font-bold text-gray-300 transition group-hover:border-[#FFD700]/50 group-hover:text-white">

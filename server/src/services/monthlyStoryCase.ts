@@ -2,14 +2,17 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 
-// Даем сутки на открытие обычного бесплатного кейса, если игрок поделился
-// Историей в конце текущего 24-часового кулдауна.
-const SHARE_PREPARATION_TTL_MS = 48 * 60 * 60 * 1000
+const SHARE_PREPARATION_DELAY_MS = 5 * 1000
+const SHARE_PREPARATION_TTL_MS = 10 * 60 * 1000
+const DAILY_CASE_COOLDOWN_MS = 24 * 60 * 60 * 1000
 
 export interface MonthlyStoryCaseState {
   available: boolean
   nextAvailableAt: Date | null
   sharePrepared: boolean
+  sharePending: boolean
+  shareReadyAt: Date | null
+  shareExpiresAt: Date | null
 }
 
 function addCalendarMonth(date: Date): Date {
@@ -31,14 +34,22 @@ function stateFromProgress(
   const nextAvailableAt = progress?.lastOpenedAt ? addCalendarMonth(progress.lastOpenedAt) : null
   const available = nextAvailableAt === null || now >= nextAvailableAt
   const preparedAt = progress?.sharePreparedAt
-  const sharePrepared = Boolean(
-    available &&
-      preparedAt &&
-      now.getTime() >= preparedAt.getTime() &&
-      now.getTime() - preparedAt.getTime() <= SHARE_PREPARATION_TTL_MS,
+  const elapsedMs = preparedAt ? now.getTime() - preparedAt.getTime() : null
+  const preparationIsFresh = elapsedMs !== null && elapsedMs >= 0 && elapsedMs <= SHARE_PREPARATION_TTL_MS
+  const sharePending = Boolean(
+    available && preparationIsFresh && elapsedMs !== null && elapsedMs < SHARE_PREPARATION_DELAY_MS,
   )
+  const sharePrepared = Boolean(
+    available && preparationIsFresh && elapsedMs !== null && elapsedMs >= SHARE_PREPARATION_DELAY_MS,
+  )
+  const shareReadyAt = sharePending && preparedAt
+    ? new Date(preparedAt.getTime() + SHARE_PREPARATION_DELAY_MS)
+    : null
+  const shareExpiresAt = preparationIsFresh && preparedAt
+    ? new Date(preparedAt.getTime() + SHARE_PREPARATION_TTL_MS)
+    : null
 
-  return { available, nextAvailableAt, sharePrepared }
+  return { available, nextAvailableAt, sharePrepared, sharePending, shareReadyAt, shareExpiresAt }
 }
 
 export async function getMonthlyStoryCaseState(userId: bigint): Promise<MonthlyStoryCaseState> {
@@ -78,9 +89,28 @@ export async function prepareMonthlyStoryCase(userId: bigint): Promise<void> {
     if (!stateFromProgress(progress, now).available) {
       throw new GameError('STORY_TASK_NOT_READY', 'Задание пока недоступно', 400)
     }
+    const dailyBonus = await tx.dailyBonus.findUnique({
+      where: { userId },
+      select: { lastClaimedAt: true },
+    })
+    if (dailyBonus && now.getTime() - dailyBonus.lastClaimedAt.getTime() < DAILY_CASE_COOLDOWN_MS) {
+      throw new GameError('BONUS_NOT_READY', 'Сначала дождись доступности бесплатного кейса', 400)
+    }
     await tx.monthlyStoryCaseProgress.update({
       where: { userId },
       data: { sharePreparedAt: now },
+    })
+  })
+}
+
+/** Сбрасывает невыполненную подготовку, если игрок закрыл бесплатный кейс. */
+export async function resetMonthlyStoryTask(userId: bigint): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const progress = await lockProgress(tx, userId)
+    if (!stateFromProgress(progress, new Date()).available || !progress.sharePreparedAt) return
+    await tx.monthlyStoryCaseProgress.update({
+      where: { userId },
+      data: { sharePreparedAt: null },
     })
   })
 }
@@ -97,6 +127,14 @@ export async function completeMonthlyStoryTaskIfRequired(
   const progress = await lockProgress(tx, userId)
   const state = stateFromProgress(progress, now)
   if (!state.available) return
+
+  if (state.sharePending) {
+    throw new GameError(
+      'STORY_SHARE_PENDING',
+      'Подожди 5 секунд после нажатия «Добавить в Историю»',
+      425,
+    )
+  }
 
   if (!state.sharePrepared) {
     throw new GameError(

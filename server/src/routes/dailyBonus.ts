@@ -6,6 +6,7 @@ import { checkChannelSubscription } from '../services/bot.js'
 import {
   getMonthlyStoryCaseState,
   prepareMonthlyStoryCase,
+  resetMonthlyStoryTask,
 } from '../services/monthlyStoryCase.js'
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000
@@ -21,7 +22,27 @@ export const dailyBonusRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         ...state,
         nextAvailableAt: state.nextAvailableAt?.toISOString() ?? null,
+        shareReadyAt: state.shareReadyAt?.toISOString() ?? null,
+        shareExpiresAt: state.shareExpiresAt?.toISOString() ?? null,
         referralCode: `ref_${user.id.toString()}`,
+      }
+    },
+  )
+
+  fastify.post(
+    '/api/daily-bonus/monthly-story-case/reset-story',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+      try {
+        await resetMonthlyStoryTask(user.id)
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof GameError) {
+          return reply.code(err.statusCode).send({ error: err.message, code: err.code })
+        }
+        throw err
       }
     },
   )

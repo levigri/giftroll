@@ -415,6 +415,9 @@ export interface MonthlyStoryCaseState {
   available: boolean
   nextAvailableAt: string | null
   sharePrepared: boolean
+  sharePending: boolean
+  shareReadyAt: string | null
+  shareExpiresAt: string | null
   referralCode: string
 }
 
