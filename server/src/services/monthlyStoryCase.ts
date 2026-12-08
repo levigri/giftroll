@@ -131,7 +131,7 @@ export async function completeMonthlyStoryTaskIfRequired(
   if (state.sharePending) {
     throw new GameError(
       'STORY_SHARE_PENDING',
-      'Подожди 5 секунд после нажатия «Добавить в Историю»',
+      'Проверка Истории ещё не завершена',
       425,
     )
   }

@@ -72,10 +72,14 @@ export default function FreeCaseModal({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [monthlyCase, setMonthlyCase] = useState<MonthlyStoryCaseState | null>(null)
+  const monthlyCaseRef = useRef<MonthlyStoryCaseState | null>(null)
   const [monthlyLoading, setMonthlyLoading] = useState(true)
   const [monthlyBusy, setMonthlyBusy] = useState(false)
-  const [monthlyNotice, setMonthlyNotice] = useState<string | null>(null)
   const subscribeButtonClicked = useRef(false)
+
+  useEffect(() => {
+    monthlyCaseRef.current = monthlyCase
+  }, [monthlyCase])
 
   const refreshSubscription = useCallback(async () => {
     try {
@@ -95,11 +99,6 @@ export default function FreeCaseModal({
     try {
       const state = await getMonthlyStoryCase()
       setMonthlyCase(state)
-      if (state.sharePrepared) {
-        setMonthlyNotice('Готово — нажми «Забрать бонус».')
-      } else if (!state.sharePending) {
-        setMonthlyNotice(null)
-      }
     } catch (error) {
       console.error('[GiftRoll] Failed to load monthly case state', error)
     } finally {
@@ -146,7 +145,10 @@ export default function FreeCaseModal({
 
   useEffect(() => {
     void refreshSubscription()
-    void refreshMonthlyCase()
+    // Незабранная подготовка из предыдущего открытия не переносится дальше.
+    void resetMonthlyStoryTask()
+      .catch((error: unknown) => console.warn('[GiftRoll] Failed to reset previous Story task', error))
+      .finally(() => void refreshMonthlyCase())
 
     // Возврат из канала/шеринга: перепроверяем подписку и месячный кейс.
     const onFocus = () => {
@@ -162,6 +164,15 @@ export default function FreeCaseModal({
       document.removeEventListener('visibilitychange', onFocus)
     }
   }, [refreshSubscription, refreshMonthlyCase])
+
+  useEffect(() => () => {
+    const state = monthlyCaseRef.current
+    if (state?.available && (state.sharePrepared || state.sharePending)) {
+      void resetMonthlyStoryTask().catch((error: unknown) => {
+        console.warn('[GiftRoll] Failed to reset unfinished Story task', error)
+      })
+    }
+  }, [])
 
   useEffect(() => {
     let isWithinTimeout = true
@@ -256,12 +267,11 @@ export default function FreeCaseModal({
     }
     if (monthlyCase?.available && monthlyCase.sharePending) {
       errorFeedback()
-      setMonthlyNotice('Подожди 5 секунд после нажатия «Добавить в Историю».')
       return
     }
     if (monthlyCase?.available && !monthlyCase.sharePrepared) {
       errorFeedback()
-      setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
+      setNotice('Сначала добавь баннер GiftRoll в Историю')
       return
     }
 
@@ -281,10 +291,9 @@ export default function FreeCaseModal({
       } else if (code === 'BONUS_NOT_READY') {
         setNotice('Бонус ещё не доступен')
       } else if (code === 'STORY_SHARE_REQUIRED') {
-        setMonthlyNotice('Сначала добавь баннер GiftRoll в Историю')
+        setNotice('Сначала добавь баннер GiftRoll в Историю')
         void refreshMonthlyCase()
       } else if (code === 'STORY_SHARE_PENDING') {
-        setMonthlyNotice('Подожди 5 секунд после нажатия «Добавить в Историю».')
         void refreshMonthlyCase()
       } else {
         setNotice(err instanceof Error ? err.message : 'Не удалось забрать бонус')
@@ -298,7 +307,7 @@ export default function FreeCaseModal({
     if (monthlyBusy || monthlyLoading || !dailyAvailable || !monthlyCase?.available) return
     const webApp = getTelegramWebApp()
     if (!webApp?.shareToStory) {
-      setMonthlyNotice('Открой GiftRoll в актуальном Telegram, чтобы добавить баннер в Историю.')
+      setNotice('Открой GiftRoll в актуальном Telegram, чтобы добавить баннер в Историю.')
       errorFeedback()
       return
     }
@@ -307,27 +316,26 @@ export default function FreeCaseModal({
     const referralLink = `https://t.me/${botUsername}?startapp=${encodeURIComponent(monthlyCase.referralCode)}`
     const imageUrl = new URL('/monthly-case-story.png', window.location.origin).toString()
     setMonthlyBusy(true)
-    setMonthlyNotice(null)
+    setNotice(null)
     try {
       webApp.shareToStory(imageUrl, {
         text: `🎁 Загляни в GiftRoll — открывай кейсы и выигрывай подарки! ${referralLink}`,
         widget_link: { url: referralLink, name: 'Открыть GiftRoll' },
       })
       await prepareMonthlyStoryCase()
-      setMonthlyNotice('Подожди 5 секунд, затем нажми «Забрать бонус».')
       await refreshMonthlyCase()
     } catch (error) {
-      setMonthlyNotice(error instanceof Error ? error.message : 'Не удалось открыть Истории')
+      setNotice(error instanceof Error ? error.message : 'Не удалось открыть Истории')
       errorFeedback()
     } finally {
       setMonthlyBusy(false)
     }
   }
 
-  const handleClose = () => {
+  const handleClose = async () => {
     if (busy || monthlyBusy) return
-    if (monthlyCase?.available && (monthlyCase.sharePrepared || monthlyCase.sharePending)) {
-      void resetMonthlyStoryTask().catch((error: unknown) => {
+    if (monthlyCase?.available) {
+      await resetMonthlyStoryTask().catch((error: unknown) => {
         console.warn('[GiftRoll] Failed to reset unfinished Story task', error)
       })
     }
@@ -433,7 +441,7 @@ export default function FreeCaseModal({
               {!dailyAvailable
                 ? 'Дождись доступности бесплатного кейса'
                 : monthlyCase.sharePending
-                  ? 'Проверяем задание — подожди 5 секунд'
+                  ? 'Проверяем…'
                   : monthlyCase.sharePrepared
                     ? 'Готово — забери бесплатный кейс'
                     : 'Поделись баннером GiftRoll'}
@@ -450,12 +458,6 @@ export default function FreeCaseModal({
             </button>
           )}
         </div>}
-
-        {monthlyNotice && (
-          <p className="m-0 rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-center text-xs font-bold text-violet-100">
-            {monthlyNotice}
-          </p>
-        )}
 
         {notice && (
           <p className="m-0 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-xs font-bold text-red-200">
