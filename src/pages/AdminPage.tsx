@@ -16,6 +16,7 @@ import {
 import type {
   AdminHistoryResponse,
   AdminBanUser,
+  AdminBalanceCredit,
   AdminTask,
   AdminUserDetails,
   AdminUserSummary,
@@ -39,6 +40,17 @@ function displayName(user: Pick<AdminUserSummary, 'username' | 'firstName'>): st
 
 function amountClass(amount: number): string {
   return amount >= 0 ? 'text-emerald-300' : 'text-rose-300'
+}
+
+function groupBalanceCredits(credits: AdminBalanceCredit[]) {
+  const groups = new Map<string, { source: string; currency: GameCurrency; amount: number }>()
+  for (const credit of credits) {
+    const key = `${credit.source}:${credit.currency}`
+    const group = groups.get(key)
+    if (group) group.amount += credit.amount
+    else groups.set(key, { source: credit.source, currency: credit.currency, amount: credit.amount })
+  }
+  return [...groups.values()].sort((left, right) => right.amount - left.amount)
 }
 
 export default function AdminPage() {
@@ -554,20 +566,30 @@ export default function AdminPage() {
           </section>
 
           <section className="glass-card p-4">
-            <h2 className="mb-2 mt-0 flex items-center gap-2 text-base font-extrabold text-white"><Coins size={17} className="text-emerald-300" />Транзакции · пополнения ({selectedUser.transactions.length})</h2>
-            {selectedUser.transactions.length === 0 ? <p className="m-0 text-sm text-gray-500">Пополнений нет</p> : (
-              <ul className="m-0 list-none divide-y divide-white/5 p-0">
-                {selectedUser.transactions.map((transaction) => (
-                  <li key={transaction.id} className="flex items-start justify-between gap-3 py-3 last:pb-0">
-                    <div className="min-w-0">
-                      <p className="m-0 text-sm font-bold text-white">{transaction.type}</p>
-                      <p className="mb-0 mt-1 text-xs text-gray-400">{transaction.details || 'Без описания'}</p>
-                      <p className="mb-0 mt-1 text-[11px] text-gray-600">{formatDate(transaction.createdAt)}</p>
+            <h2 className="mb-3 mt-0 flex items-center gap-2 text-base font-extrabold text-white"><Coins size={17} className="text-emerald-300" />Начисления и источники ({selectedUser.balanceCredits.length})</h2>
+            {selectedUser.balanceCredits.length === 0 ? <p className="m-0 text-sm text-gray-500">Начислений пока нет</p> : (
+              <>
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  {groupBalanceCredits(selectedUser.balanceCredits).map((group) => (
+                    <div key={`${group.source}:${group.currency}`} className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-2.5">
+                      <p className="m-0 truncate text-[11px] font-semibold text-gray-400">{group.source}</p>
+                      <p className="mb-0 mt-1 text-sm font-extrabold text-emerald-300">{formatCurrency(group.amount, group.currency)}</p>
                     </div>
-                    <span className={`shrink-0 text-sm font-extrabold ${amountClass(transaction.amount)}`}>{transaction.amount > 0 ? '+' : ''}{formatCurrency(transaction.amount, transaction.currency)}</span>
+                  ))}
+                </div>
+              <ul className="m-0 list-none divide-y divide-white/5 p-0">
+                {selectedUser.balanceCredits.map((credit) => (
+                  <li key={credit.id} className="flex items-start justify-between gap-3 py-3 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="m-0 text-sm font-bold text-white">{credit.source}</p>
+                      <p className="mb-0 mt-1 text-xs text-gray-400">{credit.details || 'Без описания'}</p>
+                      <p className="mb-0 mt-1 text-[11px] text-gray-600">{formatDate(credit.createdAt)}</p>
+                    </div>
+                    <span className={`shrink-0 text-sm font-extrabold ${amountClass(credit.amount)}`}>+{formatCurrency(credit.amount, credit.currency)}</span>
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </section>
 

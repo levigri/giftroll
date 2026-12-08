@@ -14,6 +14,21 @@ function formatMoney(amount: number, currency: GameCurrency): string {
   return `${amount} ⭐`
 }
 
+function creditSourceLabel(type: string, details: string | null): string {
+  switch (type) {
+    case 'DEPOSIT': return 'Пополнение'
+    case 'DEPOSIT_BONUS': return 'Бонус за пополнение'
+    case 'DAILY_BONUS': return details?.startsWith('Промокод-кейс') ? 'Промокод-кейс' : 'Ежедневный бонус'
+    case 'TASK_REWARD': return 'Награда за задание'
+    case 'REFERRAL': return 'Реферальный бонус'
+    case 'PVP_WIN': return 'Победа в PvP'
+    case 'UPGRADE': return 'Выигрыш в апгрейдере'
+    case 'WINTER_TOURNAMENT': return 'Награда турнира'
+    case 'SELL_NFT': return 'Продажа NFT'
+    default: return type
+  }
+}
+
 const channelTaskSchema = z.object({
   title: z.string().trim().min(3).max(80).optional(),
   channelUsername: z.string().trim().regex(/^@?[A-Za-z0-9_]{5,32}$/),
@@ -345,15 +360,13 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
           orderBy: { createdAt: 'desc' },
         }),
         prisma.transaction.findMany({
-          where: { userId: id, type: 'DEPOSIT', amount: { gt: 0 } },
+          where: { userId: id, amount: { gt: 0 } },
           select: { id: true, type: true, amount: true, currency: true, details: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
-          take: 50,
         }),
         prisma.caseOpen.findMany({
           where: { userId: id },
           orderBy: { createdAt: 'desc' },
-          take: 100,
         }),
         prisma.upgraderAttempt.findMany({
           where: { userId: id },
@@ -386,6 +399,31 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
           currency: transaction.currency as GameCurrency,
           createdAt: transaction.createdAt.toISOString(),
         })),
+        balanceCredits: [
+          ...transactions.map((transaction) => ({
+            id: `transaction-${transaction.id}`,
+            source: creditSourceLabel(transaction.type, transaction.details),
+            amount: transaction.amount,
+            currency: transaction.currency as GameCurrency,
+            details: transaction.details,
+            createdAt: transaction.createdAt.toISOString(),
+          })),
+          ...caseOpens
+            .filter((entry) => entry.prizeType === 'BALANCE' && !entry.isBetaMode)
+            .map((entry) => {
+              const caseItem = allCases.find((item) => item.id === entry.caseId)
+              const prize = caseItem?.prizes.find((item) => item.id === entry.prizeId)
+              const caseName = caseItem?.name ?? entry.caseId
+              return {
+                id: `case-open-${entry.id}`,
+                source: entry.casePrice === 0 ? 'Бесплатный кейс' : 'Выигрыш в кейсе',
+                amount: entry.prizePrice,
+                currency: entry.currency as GameCurrency,
+                details: `Кейс «${caseName}»: ${prize?.emoji ?? '⭐'} ${prize?.name ?? 'звёзды'}`,
+                createdAt: entry.createdAt.toISOString(),
+              }
+            }),
+        ].sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
         caseOpens: caseOpens.map((entry) => {
           const caseItem = allCases.find((item) => item.id === entry.caseId)
           const prize = caseItem?.prizes.find((item) => item.id === entry.prizeId)

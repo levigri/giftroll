@@ -281,8 +281,18 @@ export interface AdminUserDetails {
   inventory: InventoryItem[]
   deposits: AdminDeposit[]
   transactions: Array<Pick<AdminTransaction, 'id' | 'type' | 'amount' | 'currency' | 'details' | 'createdAt'>>
+  balanceCredits: AdminBalanceCredit[]
   caseOpens: AdminCaseOpen[]
   upgraderAttempts: AdminUpgraderAttempt[]
+}
+
+export interface AdminBalanceCredit {
+  id: string
+  source: string
+  amount: number
+  currency: GameCurrency
+  details: string | null
+  createdAt: string
 }
 
 export interface InventoryItem {
