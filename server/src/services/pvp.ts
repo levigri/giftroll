@@ -4,7 +4,11 @@ import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 import { processWagering } from './deposit.js'
 import { logTransaction } from './transaction.js'
-import { recordWinterPvpProfit } from './winterEvent.js'
+import {
+  notifyWinterTopFiveDisplacements,
+  recordWinterPvpProfit,
+  type WinterTopFiveDisplacement,
+} from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -552,6 +556,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
           payoutStars: 0,
           rakeStars: round.rakeStars,
           refunded: round.winnerId === null,
+          winterDisplacements: [] as WinterTopFiveDisplacement[],
         }
       }
 
@@ -593,6 +598,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
           payoutStars: 0,
           rakeStars: 0,
           refunded: true,
+          winterDisplacements: [] as WinterTopFiveDisplacement[],
         }
       }
 
@@ -601,6 +607,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
       const rakeStars = roundCurrencyAmount(loserPool * RAKE_RATE, currency)
       // Выплата = своя ставка + банк проигравших минус комиссия кассы.
       const payoutStars = winner.stars + loserPool - rakeStars
+      let winterDisplacements: WinterTopFiveDisplacement[] = []
 
       const finished = await tx.pvpRound.update({
         where: { id: roundId },
@@ -638,7 +645,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
         if (!winnerUser.isBetaMode && !participants.some((participant) => participant.isBot)) {
           const netProfit = Math.max(0, payoutStars - winner.stars)
           const profitInStars = currencyToStarsAmount(netProfit, currencyFactor)
-          await recordWinterPvpProfit(tx, winner.userId, roundId, profitInStars)
+          winterDisplacements = await recordWinterPvpProfit(tx, winner.userId, roundId, profitInStars)
         }
       }
 
@@ -650,10 +657,13 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
         payoutStars: winner.isBot ? 0 : payoutStars,
         rakeStars,
         refunded: false,
+        winterDisplacements,
       }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   console.log(
     `[PVP] round=${result.round.id} participants=${result.participants.length} ` +

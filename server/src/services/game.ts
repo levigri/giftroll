@@ -17,7 +17,11 @@ import { findActiveDepositLock } from './depositLock.js'
 import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
 import { logTransaction } from './transaction.js'
-import { recordWinterCaseSpend } from './winterEvent.js'
+import {
+  notifyWinterTopFiveDisplacements,
+  recordWinterCaseSpend,
+  type WinterTopFiveDisplacement,
+} from './winterEvent.js'
 import { completeMonthlyStoryTaskIfRequired } from './monthlyStoryCase.js'
 import {
   balanceForCurrency,
@@ -127,9 +131,9 @@ export async function openCase(
         },
       })
 
-      if (!userRow.isBetaMode && actualCasePrice > 0) {
-        await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price)
-      }
+      const winterDisplacements = !userRow.isBetaMode && actualCasePrice > 0
+        ? await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price)
+        : []
 
       // История операций: расход на открытие кейса.
       if (!userRow.isBetaMode) {
@@ -148,10 +152,13 @@ export async function openCase(
         newBalance,
         caseOpenId: caseOpen.id,
         isBetaMode: userRow.isBetaMode,
+        winterDisplacements,
       }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   // Отыгранная часть депозита уменьшается, реферер получает 10%.
   if (!result.isBetaMode && currency === 'STARS') {
@@ -283,6 +290,7 @@ export async function openMultiCase(
 
       const results: MultiCaseResultItem[] = []
       const prizes: Prize[] = []
+      const winterDisplacements: WinterTopFiveDisplacement[] = []
       let starsWon = 0
       const inheritedLock =
         userRow.isBetaMode || currency !== 'STARS' ? null : await findActiveDepositLock(tx, userId)
@@ -327,7 +335,7 @@ export async function openMultiCase(
         })
 
         if (!userRow.isBetaMode) {
-          await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price)
+          winterDisplacements.push(...await recordWinterCaseSpend(tx, userId, caseOpen.id, caseItem.price))
         }
 
         results.push({
@@ -350,10 +358,12 @@ export async function openMultiCase(
         await logTransaction(userId, 'CASE_OPEN', -spent, `Кейс: ${caseItem.name} (${currency})`, tx, currency)
       }
 
-      return { results, prizes, newBalance, spent, isBetaMode: userRow.isBetaMode }
+      return { results, prizes, newBalance, spent, isBetaMode: userRow.isBetaMode, winterDisplacements }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   // Мульти-открытие — расход price × count (одно списание в транзакции).
   if (result.spent > 0 && currency === 'STARS') {

@@ -7,6 +7,17 @@ import { logTransaction } from './transaction.js'
 
 export const WINTER_EVENT_ID = 'winter-2026'
 
+export interface WinterTopFiveDisplacement {
+  displacedUserId: bigint
+  overtakerName: string
+  newRank: number
+}
+
+interface WinterRankedUser {
+  userId: bigint
+  user: { username: string | null; firstName: string }
+}
+
 const CASE_SNOWBALL_TIERS = [
   { minStars: 100, snowballs: 3 },
   { minStars: 250, snowballs: 5 },
@@ -52,6 +63,7 @@ async function lockProgress(
   tx: Prisma.TransactionClient,
   userId: bigint,
 ) {
+  await lockWinterLeaderboard(tx)
   await tx.winterEventProgress.upsert({
     where: { userId },
     create: { userId },
@@ -63,6 +75,62 @@ async function lockProgress(
   const progress = await tx.winterEventProgress.findUnique({ where: { userId } })
   if (!progress) throw new Error('Winter event progress row was not created')
   return progress
+}
+
+async function lockWinterLeaderboard(tx: Prisma.TransactionClient): Promise<void> {
+  // Serialize score changes so concurrent deposits/cases cannot miss a displacement.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026120801)`
+}
+
+async function getWinterTopRows(
+  tx: Prisma.TransactionClient,
+  take: number,
+): Promise<WinterRankedUser[]> {
+  const where: Prisma.WinterEventProgressWhereInput = {
+    snowballs: { gt: 0 },
+    ...(env.ADMIN_ID !== undefined ? { userId: { not: env.ADMIN_ID } } : {}),
+  }
+  return tx.winterEventProgress.findMany({
+    where,
+    orderBy: [{ snowballs: 'desc' }, { updatedAt: 'asc' }, { userId: 'asc' }],
+    take,
+    include: { user: { select: { username: true, firstName: true } } },
+  })
+}
+
+async function findTopFiveDisplacements(
+  tx: Prisma.TransactionClient,
+  previousTopFive: WinterRankedUser[],
+  overtakerId: bigint,
+): Promise<WinterTopFiveDisplacement[]> {
+  if (isWinterEventAdmin(overtakerId) || previousTopFive.length === 0) return []
+
+  const currentTopSix = await getWinterTopRows(tx, 6)
+  const overtakerRank = currentTopSix.findIndex((entry) => entry.userId === overtakerId) + 1
+  if (overtakerRank === 0) return []
+
+  const previousOvertakerRank = previousTopFive.findIndex((entry) => entry.userId === overtakerId) + 1
+  const overtaker = currentTopSix[overtakerRank - 1]
+  const overtakerName = overtaker.user.username ? `@${overtaker.user.username}` : overtaker.user.firstName
+
+  return previousTopFive.flatMap((entry, index) => {
+    const previousRank = index + 1
+    const newRank = currentTopSix.findIndex((candidate) => candidate.userId === entry.userId) + 1
+    const wasBelowThisPlayer = previousOvertakerRank === 0 || previousOvertakerRank > previousRank
+    if (newRank <= previousRank || overtakerRank >= newRank || !wasBelowThisPlayer) return []
+    return [{ displacedUserId: entry.userId, overtakerName, newRank }]
+  })
+}
+
+export async function notifyWinterTopFiveDisplacements(
+  displacements: WinterTopFiveDisplacement[],
+): Promise<void> {
+  await Promise.all(displacements.map(({ displacedUserId, overtakerName, newRank }) =>
+    notifyUser(
+      displacedUserId,
+      `❄️ В турнире по снежинкам вас сместил ${overtakerName}. Теперь вы на ${newRank}-м месте рейтинга.`,
+    ),
+  ))
 }
 
 async function hasLedgerEntry(
@@ -85,13 +153,21 @@ export async function recordWinterDeposit(
   userId: bigint,
   depositId: string,
   paidStarsEquivalent: number,
-): Promise<void> {
-  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return
+): Promise<WinterTopFiveDisplacement[]> {
+  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return []
 
   await lockProgress(tx, userId)
-  if (await hasLedgerEntry(tx, userId, 'DEPOSIT', depositId)) return
+  if (!isWinterEventActive()) return []
+  if (await hasLedgerEntry(tx, userId, 'DEPOSIT', depositId)) return []
 
   const snowballs = Math.floor(paidStarsEquivalent / 10)
+  if (snowballs <= 0) {
+    await tx.winterEventLedger.create({
+      data: { userId, sourceType: 'DEPOSIT', sourceId: depositId, snowballs, starsAmount: paidStarsEquivalent },
+    })
+    return []
+  }
+  const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
   await tx.winterEventLedger.create({
     data: { userId, sourceType: 'DEPOSIT', sourceId: depositId, snowballs, starsAmount: paidStarsEquivalent },
   })
@@ -101,6 +177,7 @@ export async function recordWinterDeposit(
       data: { snowballs: { increment: snowballs } },
     })
   }
+  return isWinterEventAdmin(userId) ? [] : findTopFiveDisplacements(tx, previousTopFive, userId)
 }
 
 /** Each paid case open grants snowballs from its own Stars-equivalent price tier. */
@@ -109,16 +186,29 @@ export async function recordWinterCaseSpend(
   userId: bigint,
   caseOpenId: string,
   paidStarsEquivalent: number,
-): Promise<void> {
-  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return
+): Promise<WinterTopFiveDisplacement[]> {
+  if (!isWinterEventActive() || !Number.isFinite(paidStarsEquivalent) || paidStarsEquivalent <= 0) return []
 
   await lockProgress(tx, userId)
-  if (await hasLedgerEntry(tx, userId, 'CASE', caseOpenId)) return
+  if (!isWinterEventActive()) return []
+  if (await hasLedgerEntry(tx, userId, 'CASE', caseOpenId)) return []
 
   const snowballs = CASE_SNOWBALL_TIERS.reduce(
     (reward, tier) => (paidStarsEquivalent >= tier.minStars ? tier.snowballs : reward),
     0,
   )
+
+  if (snowballs <= 0) {
+    await tx.winterEventLedger.create({
+      data: { userId, sourceType: 'CASE', sourceId: caseOpenId, snowballs, starsAmount: paidStarsEquivalent },
+    })
+    await tx.winterEventProgress.update({
+      where: { userId },
+      data: { caseSpendStars: { increment: paidStarsEquivalent } },
+    })
+    return []
+  }
+  const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
 
   await tx.winterEventLedger.create({
     data: { userId, sourceType: 'CASE', sourceId: caseOpenId, snowballs, starsAmount: paidStarsEquivalent },
@@ -130,6 +220,28 @@ export async function recordWinterCaseSpend(
       ...(snowballs > 0 ? { snowballs: { increment: snowballs } } : {}),
     },
   })
+  return isWinterEventAdmin(userId) ? [] : findTopFiveDisplacements(tx, previousTopFive, userId)
+}
+
+/** Adds admin-granted snowballs and returns any public top-five displacement messages. */
+export async function recordWinterAdminGrant(
+  tx: Prisma.TransactionClient,
+  userId: bigint,
+  sourceId: string,
+  snowballs: number,
+): Promise<WinterTopFiveDisplacement[]> {
+  if (snowballs <= 0) return []
+
+  await lockProgress(tx, userId)
+  const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
+  await tx.winterEventLedger.create({
+    data: { userId, sourceType: 'ADMIN', sourceId, snowballs, starsAmount: 0 },
+  })
+  await tx.winterEventProgress.update({
+    where: { userId },
+    data: { snowballs: { increment: snowballs } },
+  })
+  return isWinterEventAdmin(userId) ? [] : findTopFiveDisplacements(tx, previousTopFive, userId)
 }
 
 /** PvP only counts real net profit after the player's stake and the house rake. */
@@ -138,15 +250,19 @@ export async function recordWinterPvpProfit(
   userId: bigint,
   roundId: string,
   profitStars: number,
-): Promise<void> {
-  if (!isWinterEventActive() || !Number.isFinite(profitStars) || profitStars <= 0) return
+): Promise<WinterTopFiveDisplacement[]> {
+  if (!isWinterEventActive() || !Number.isFinite(profitStars) || profitStars <= 0) return []
 
   const progress = await lockProgress(tx, userId)
-  if (await hasLedgerEntry(tx, userId, 'PVP', roundId)) return
+  if (!isWinterEventActive()) return []
+  if (await hasLedgerEntry(tx, userId, 'PVP', roundId)) return []
 
   const combined = progress.pvpRemainderStars + profitStars
   const snowballs = Math.floor(combined / 10)
   const remainder = Math.round((combined - snowballs * 10) * 1_000_000) / 1_000_000
+  const previousTopFive = snowballs > 0 && !isWinterEventAdmin(userId)
+    ? await getWinterTopRows(tx, 5)
+    : []
   await tx.winterEventLedger.create({
     data: { userId, sourceType: 'PVP', sourceId: roundId, snowballs, starsAmount: profitStars },
   })
@@ -157,6 +273,7 @@ export async function recordWinterPvpProfit(
       ...(snowballs > 0 ? { snowballs: { increment: snowballs } } : {}),
     },
   })
+  return snowballs > 0 ? findTopFiveDisplacements(tx, previousTopFive, userId) : []
 }
 
 export async function claimWinterDaily(userId: bigint): Promise<{
@@ -169,21 +286,25 @@ export async function claimWinterDaily(userId: bigint): Promise<{
     return { snowballs: 0, streakDay: 0, alreadyClaimed: true, requiresDeposit: false }
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const progress = await lockProgress(tx, userId)
+    if (!isWinterEventActive()) {
+      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: true, requiresDeposit: false, displacements: [] as WinterTopFiveDisplacement[] }
+    }
     const completedDeposits = await tx.deposit.count({ where: { userId, status: 'completed' } })
     if (completedDeposits === 0 && !progress.dailyStreakUnlocked) {
-      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: false, requiresDeposit: true }
+      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: false, requiresDeposit: true, displacements: [] as WinterTopFiveDisplacement[] }
     }
 
     const today = eventDateString(new Date())
     if (progress.lastStreakDate === today) {
-      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: true, requiresDeposit: false }
+      return { snowballs: 0, streakDay: progress.streakDay, alreadyClaimed: true, requiresDeposit: false, displacements: [] as WinterTopFiveDisplacement[] }
     }
 
     const streakDay = progress.lastStreakDate === previousDateString(today)
       ? Math.min(progress.streakDay + 1, 5)
       : 1
+    const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
     await tx.winterEventLedger.create({
       data: { userId, sourceType: 'DAILY', sourceId: today, snowballs: streakDay, starsAmount: 0 },
     })
@@ -195,8 +316,18 @@ export async function claimWinterDaily(userId: bigint): Promise<{
         lastStreakDate: today,
       },
     })
-    return { snowballs: streakDay, streakDay, alreadyClaimed: false, requiresDeposit: false }
+    const displacements = isWinterEventAdmin(userId)
+      ? []
+      : await findTopFiveDisplacements(tx, previousTopFive, userId)
+    return { snowballs: streakDay, streakDay, alreadyClaimed: false, requiresDeposit: false, displacements }
   })
+  await notifyWinterTopFiveDisplacements(result.displacements)
+  return {
+    snowballs: result.snowballs,
+    streakDay: result.streakDay,
+    alreadyClaimed: result.alreadyClaimed,
+    requiresDeposit: result.requiresDeposit,
+  }
 }
 
 export async function getWinterEventState(userId: bigint) {
@@ -279,7 +410,7 @@ export async function settleWinterEventIfDue(): Promise<boolean> {
   if (isWinterEventActive()) return false
 
   const settlement = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026120201)`
+    await lockWinterLeaderboard(tx)
     if (await tx.winterEventSettlement.findUnique({ where: { eventId: WINTER_EVENT_ID } })) return null
 
     const winners = await tx.winterEventProgress.findMany({

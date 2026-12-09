@@ -10,7 +10,11 @@ import {
 } from './deposit.js'
 import { getStarsBasePriceUsd } from '../utils/rates.js'
 import { notifyUser } from './bot.js'
-import { recordWinterDeposit } from './winterEvent.js'
+import {
+  notifyWinterTopFiveDisplacements,
+  recordWinterDeposit,
+  type WinterTopFiveDisplacement,
+} from './winterEvent.js'
 
 /** Crypto Pay API (официальный бот @CryptoBot). */
 const CRYPTO_PAY_API_URL = 'https://pay.crypt.bot/api'
@@ -181,7 +185,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
   const creditedCrypto =
     Math.round(baseCrypto * (1 + bonusPercent / 100) * 1_000_000) / 1_000_000
   const cryptoBonus = Math.round((creditedCrypto - baseCrypto) * 1_000_000) / 1_000_000
-  const claimed = await prisma.$transaction(async (tx) => {
+  const claimResult = await prisma.$transaction(async (tx) => {
     const depositClaim = await tx.deposit.updateMany({
       where: { id: deposit.id, status: 'pending' },
       data: {
@@ -190,7 +194,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
         bonusPercent,
       },
     })
-    if (depositClaim.count === 0) return false
+    if (depositClaim.count === 0) return { claimed: false, displacements: [] as WinterTopFiveDisplacement[] }
 
     await tx.user.update({
       where: { id: deposit.userId },
@@ -200,7 +204,7 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
     })
 
     await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
-    await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
+    const displacements = await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
     // История операций хранит USD-эквивалент, а не пополняет Stars-баланс.
     await tx.transaction.create({
@@ -212,10 +216,12 @@ export async function handleCryptoWebhook(update: unknown): Promise<{ ok: boolea
         details: `Пополнение Crypto Pay (USD${cryptoBonus > 0 ? `, бонус +${bonusPercent}%` : ''})`,
       },
     })
-    return true
+    return { claimed: true, displacements }
   })
 
-  if (!claimed) return { ok: true }
+  if (!claimResult.claimed) return { ok: true }
+
+  await notifyWinterTopFiveDisplacements(claimResult.displacements)
 
   // Уведомление в бота: крипто-депозит зачислен.
   void notifyUser(

@@ -6,7 +6,11 @@ import { prisma } from '../db/prisma.js'
 import { getGramRate, getStarsBasePriceUsd } from '../utils/rates.js'
 import { logTransaction } from './transaction.js'
 import { notifyUser } from './bot.js'
-import { recordWinterDeposit } from './winterEvent.js'
+import {
+  notifyWinterTopFiveDisplacements,
+  recordWinterDeposit,
+  type WinterTopFiveDisplacement,
+} from './winterEvent.js'
 
 /** Границы одного пополнения в ⭐. */
 export const MIN_DEPOSIT_STARS = 10
@@ -514,9 +518,9 @@ async function confirmGramsDepositInner(
 
   const appliedBonusPercent = getDepositBonusPercent('GRAMS')
 
-  let claimed: boolean
+  let claimResult: { claimed: boolean; displacements: WinterTopFiveDisplacement[] }
   try {
-    claimed = await prisma.$transaction(
+    claimResult = await prisma.$transaction(
       async (tx) => {
         const completedAt = new Date()
         const result = await tx.deposit.updateMany({
@@ -529,7 +533,7 @@ async function confirmGramsDepositInner(
           },
         })
 
-        if (result.count === 0) return false
+        if (result.count === 0) return { claimed: false, displacements: [] }
 
         await tx.user.update({
           where: { id: deposit.userId },
@@ -545,7 +549,7 @@ async function confirmGramsDepositInner(
 
         // Успешное пополнение от 200 ⭐ выдаёт билет на бонусный кейс.
         await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
-        await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
+        const displacements = await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
         const creditedGrams =
           Math.round(deposit.gramsAmount! * (1 + appliedBonusPercent / 100) * 1_000_000) /
@@ -560,7 +564,7 @@ async function confirmGramsDepositInner(
           tx,
           'GRAMS',
         )
-        return true
+        return { claimed: true, displacements }
       },
       { timeout: 10000 },
     )
@@ -576,9 +580,11 @@ async function confirmGramsDepositInner(
     throw error
   }
 
-  if (!claimed) {
+  if (!claimResult.claimed) {
     throw new DepositError('INVALID_DEPOSIT_STATUS', 'Депозит уже обработан', 400)
   }
+
+  await notifyWinterTopFiveDisplacements(claimResult.displacements)
 
   // Уведомление в бота: Gram-депозит зачислен.
   const creditedGrams =
@@ -684,7 +690,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
   const bonusStars = Math.floor((deposit.amount * bonusPercent) / 100)
   const creditedStars = deposit.amount + bonusStars
 
-  await prisma.$transaction(
+  const displacements = await prisma.$transaction(
     async (tx) => {
       const completedAt = new Date()
       const claimed = await tx.deposit.updateMany({
@@ -699,7 +705,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
       })
 
       if (claimed.count === 0) {
-        return
+        return [] as WinterTopFiveDisplacement[]
       }
 
       await tx.user.update({
@@ -713,7 +719,7 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
 
       // Успешное пополнение от 200 ⭐ выдаёт билет на бонусный кейс.
       await grantDepositBonusTicket(tx, deposit.userId, deposit.amount)
-      await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
+      const winterDisplacements = await recordWinterDeposit(tx, deposit.userId, deposit.id, deposit.amount)
 
       // История операций: зачисление пополнения через Telegram Stars.
       await logTransaction(
@@ -726,9 +732,12 @@ export async function handleWebhook(update: TelegramUpdate): Promise<void> {
         tx,
         'STARS',
       )
+      return winterDisplacements
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(displacements)
 
   // Уведомление в бота: звёзды зачислены.
   void notifyUser(

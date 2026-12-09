@@ -6,6 +6,7 @@ import { authenticateTelegram } from '../middleware/auth.js'
 import { prisma } from '../db/prisma.js'
 import { allCases } from '../data/cases.js'
 import { getTaskDefinition, getTaskDefinitions } from '../services/taskDefinitions.js'
+import { notifyWinterTopFiveDisplacements, recordWinterAdminGrant } from '../services/winterEvent.js'
 import type { GameCurrency } from '../utils/gameCurrency.js'
 
 function formatMoney(amount: number, currency: GameCurrency): string {
@@ -94,25 +95,27 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
       if (!target) return reply.code(404).send({ error: 'Игрок не найден', code: 'USER_NOT_FOUND' })
 
       const { snowballs, unlockDailyStreak } = parsed.data
-      const progress = await prisma.$transaction(async (tx) => {
-        await tx.winterEventProgress.upsert({ where: { userId: id }, create: { userId: id }, update: {} })
-        await tx.$queryRaw`SELECT "userId" FROM winter_event_progress WHERE "userId" = ${id} FOR UPDATE`
-        if (snowballs > 0) {
-          const sourceId = `admin:${randomUUID()}`
-          await tx.winterEventLedger.create({
-            data: { userId: id, sourceType: 'ADMIN', sourceId, snowballs, starsAmount: 0 },
+      const result = await prisma.$transaction(async (tx) => {
+        if (snowballs === 0) {
+          await tx.winterEventProgress.upsert({ where: { userId: id }, create: { userId: id }, update: {} })
+        }
+        const displacements = snowballs > 0
+          ? await recordWinterAdminGrant(tx, id, `admin:${randomUUID()}`, snowballs)
+          : []
+        if (unlockDailyStreak) {
+          await tx.winterEventProgress.update({
+            where: { userId: id },
+            data: { dailyStreakUnlocked: true },
           })
         }
-        return tx.winterEventProgress.update({
+        const progress = await tx.winterEventProgress.findUniqueOrThrow({
           where: { userId: id },
-          data: {
-            ...(snowballs > 0 ? { snowballs: { increment: snowballs } } : {}),
-            ...(unlockDailyStreak ? { dailyStreakUnlocked: true } : {}),
-          },
           select: { snowballs: true, dailyStreakUnlocked: true },
         })
+        return { progress, displacements }
       })
-      return { ok: true, userId: id.toString(), username: target.username, ...progress }
+      await notifyWinterTopFiveDisplacements(result.displacements)
+      return { ok: true, userId: id.toString(), username: target.username, ...result.progress }
     },
   )
 
