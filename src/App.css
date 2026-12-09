@@ -1335,55 +1335,126 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
+  max-width: 390px;
 }
 
 .pvp-roulette__svg {
-  width: min(240px, 70vw);
+  display: block;
+  width: min(280px, 78vw);
   height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 10px 26px rgba(138, 43, 226, 0.2));
 }
 
-.pvp-roulette__label {
-  font-size: 11px;
-  font-weight: 800;
-  fill: #ffffff;
-  paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.45);
-  stroke-width: 2px;
-  stroke-linejoin: round;
+.pvp-roulette__center-label {
+  fill: #ffd700;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
 }
 
-/* Вторая строка подписи сектора — процент банка. */
-.pvp-roulette__label-sub {
-  font-size: 10px;
-  font-weight: 700;
-  opacity: 0.92;
+.pvp-roulette__pointer {
+  filter: drop-shadow(0 2px 5px rgba(255, 215, 0, 0.55));
 }
 
 .pvp-roulette__legend {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 14px;
-  font-size: 12px;
-  color: var(--tg-theme-hint-color);
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  color: #ffffff;
+}
+
+.pvp-roulette__legend-heading {
+  margin: 0 2px 1px;
+  color: #a1a1aa;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
 }
 
 .pvp-roulette__legend-item {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  column-gap: 9px;
+  row-gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #ffffff;
+}
+
+.pvp-roulette__legend-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.pvp-roulette__legend-name {
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pvp-roulette__legend-bet {
+  color: #b5b5c0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pvp-roulette__legend-percent {
+  min-width: 58px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(255, 215, 0, 0.12);
+  color: #ffd84d;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pvp-roulette__legend-track {
+  grid-column: 2 / 4;
+  display: block;
+  overflow: hidden;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pvp-roulette__legend-track > span {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: inherit;
+  box-shadow: 0 0 10px currentColor;
 }
 
 .pvp-roulette__legend-item--winner {
-  font-weight: 800;
-  color: var(--tg-theme-text-color);
+  border-color: rgba(255, 215, 0, 0.65);
+  background: rgba(255, 215, 0, 0.1);
+  box-shadow: 0 0 18px rgba(255, 215, 0, 0.14);
+}
+
+.pvp-roulette__legend-item--me:not(.pvp-roulette__legend-item--winner) {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(138, 43, 226, 0.1);
 }
 
 .pvp-roulette__dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
 }
 
 .pvp-roulette__caption {

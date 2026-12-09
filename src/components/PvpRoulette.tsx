@@ -25,18 +25,11 @@ export const SPIN_DURATION_MS = 2500
  */
 export const SPIN_END_FALLBACK_MS = 250
 
-const SIZE = 240
+const SIZE = 280
 const CENTER = SIZE / 2
-const RADIUS = 100
+const RADIUS = 118
 /** Полные обороты перед остановкой — чтобы «раскрутка» была видна. */
 const FULL_SPINS = 5
-/** Подписи рисуем только на секторах от 25°. */
-const LABEL_MIN_SWEEP_DEG = 25
-/** Радиус подписи: ближе к краю колеса, по центру сектора. */
-const LABEL_RADIUS = RADIUS * 0.66
-/** Максимальная длина ника на секторе. */
-const NAME_MAX_LENGTH = 10
-
 /** Точка на окружности: 0° — вверху (под указателем), дальше по часовой стрелке. */
 function polar(radius: number, deg: number): [number, number] {
   const rad = ((deg - 90) * Math.PI) / 180
@@ -62,58 +55,15 @@ function hueOf(userId: string): number {
   return (hash * 137.508) % 360
 }
 
-/** HSL(h, 70%, 50%) → относительная яркость 0..1. */
-function luminanceOf(hue: number): number {
-  const saturation = 0.7
-  const lightness = 0.5
-  const c = (1 - Math.abs(2 * lightness - 1)) * saturation
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
-  const m = lightness - c / 2
-
-  let r = 0
-  let g = 0
-  let b = 0
-  if (hue < 60) {
-    ;[r, g, b] = [c, x, 0]
-  } else if (hue < 120) {
-    ;[r, g, b] = [x, c, 0]
-  } else if (hue < 180) {
-    ;[r, g, b] = [0, c, x]
-  } else if (hue < 240) {
-    ;[r, g, b] = [0, x, c]
-  } else if (hue < 300) {
-    ;[r, g, b] = [x, 0, c]
-  } else {
-    ;[r, g, b] = [c, 0, x]
-  }
-
-  return 0.2126 * (r + m) + 0.7152 * (g + m) + 0.0722 * (b + m)
-}
-
-/** Обводка моего сектора: белая на тёмном, тёмная на светлом. */
-function contrastStrokeOf(hue: number): string {
-  return luminanceOf(hue) > 0.55 ? '#111111' : '#ffffff'
-}
-
 /** Ник участника для легенды: у меня — с пометкой «(ты)». */
 export function nameOf(participant: PvpParticipantView): string {
   const base = participant.username ?? (participant.isBot ? 'Test Bot' : 'Игрок')
   return participant.isMe ? `${base} (ты)` : base
 }
 
-/** Короткая подпись прямо на секторе. */
-function shortNameOf(participant: PvpParticipantView): string {
-  if (participant.isMe) {
-    return 'Вы'
-  }
-  const base = participant.username ?? (participant.isBot ? 'Бот' : 'Игрок')
-  return base.length > NAME_MAX_LENGTH ? `${base.slice(0, NAME_MAX_LENGTH - 1)}…` : base
-}
-
 export interface Sector {
   userId: string
   name: string
-  shortName: string
   stars: number
   isMe: boolean
   start: number
@@ -121,7 +71,6 @@ export interface Sector {
   sweep: number
   center: number
   color: string
-  stroke: string
   /** Процент банка, он же шанс победы. */
   percent: number
 }
@@ -233,14 +182,12 @@ function PvpRoulette({
       const sector: Sector = {
         userId: participant.userId,
         name: nameOf(participant),
-        shortName: shortNameOf(participant),
         stars: participant.stars,
         isMe: participant.isMe,
         start: angle,
         sweep,
         center: angle + sweep / 2,
         color: `hsl(${hue.toFixed(0)} 70% 50%)`,
-        stroke: contrastStrokeOf(hue),
         percent,
       }
       angle += sweep
@@ -409,55 +356,70 @@ function PvpRoulette({
               key={sector.userId}
               d={sectorPath(sector.start, sector.start + sector.sweep)}
               fill={sector.color}
-              stroke={sector.isMe ? sector.stroke : 'rgba(0,0,0,0.22)'}
-              strokeWidth={sector.isMe ? 2 : 1}
-              opacity={revealWinner && winnerId !== sector.userId ? 0.45 : 1}
+              stroke={revealWinner && winnerId === sector.userId ? '#ffd700' : 'rgba(255,255,255,0.78)'}
+              strokeWidth={revealWinner && winnerId === sector.userId ? 3 : 2}
+              opacity={revealWinner && winnerId !== sector.userId ? 0.3 : 1}
             />
           ))}
-
-          {sectors
-            .filter((sector) => sector.sweep >= LABEL_MIN_SWEEP_DEG)
-            .map((sector) => (
-              <text
-                key={`label-${sector.userId}`}
-                x={CENTER}
-                y={CENTER - LABEL_RADIUS}
-                transform={`rotate(${sector.center} ${CENTER} ${CENTER})`}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="pvp-roulette__label"
-              >
-                <tspan x={CENTER} dy="-6">
-                  {sector.shortName}
-                </tspan>
-                <tspan x={CENTER} dy="13" className="pvp-roulette__label-sub">
-                  {sector.percent.toFixed(1)}%
-                </tspan>
-              </text>
-            ))}
         </g>
 
-        <circle cx={CENTER} cy={CENTER} r={12} fill="var(--tg-theme-bg-color)" />
+        <circle cx={CENTER} cy={CENTER} r={25} fill="#111018" stroke="rgba(255,255,255,0.9)" strokeWidth={2} />
+        <text
+          x={CENTER}
+          y={CENTER + 1}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          className="pvp-roulette__center-label"
+        >
+          VS
+        </text>
         <polygon
-          points={`${CENTER - 9},0 ${CENTER + 9},0 ${CENTER},20`}
-          fill="var(--tg-theme-text-color)"
+          points={`${CENTER - 10},0 ${CENTER + 10},0 ${CENTER},23`}
+          fill="#ffd700"
+          stroke="#fff2a6"
+          strokeWidth={1.5}
+          className="pvp-roulette__pointer"
         />
       </svg>
 
       {sectors.length > 0 && (
         <div className="pvp-roulette__legend">
+          <div className="pvp-roulette__legend-heading">Шансы участников</div>
           {sectors.map((sector) => (
-            <span
+            <div
               key={`legend-${sector.userId}`}
-              className={`pvp-roulette__legend-item ${
+              className={`pvp-roulette__legend-item ${sector.isMe ? 'pvp-roulette__legend-item--me' : ''} ${
                 revealWinner && winnerId === sector.userId
                   ? 'pvp-roulette__legend-item--winner'
                   : ''
               }`}
             >
-              <span className="pvp-roulette__dot" style={{ backgroundColor: sector.color }} />
-              {sector.name} — {sector.stars}⭐ — {sector.percent.toFixed(1)}%
-            </span>
+              <span
+                className="pvp-roulette__dot"
+                style={{ backgroundColor: sector.color, boxShadow: `0 0 10px ${sector.color}` }}
+              />
+              <span className="pvp-roulette__legend-copy">
+                <span className="pvp-roulette__legend-name">{sector.name}</span>
+                <span className="pvp-roulette__legend-bet">Ставка {sector.stars} ⭐</span>
+              </span>
+              <strong className="pvp-roulette__legend-percent">{sector.percent.toFixed(1)}%</strong>
+              <span
+                className="pvp-roulette__legend-track"
+                role="progressbar"
+                aria-label={`Шанс победы: ${sector.name}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Number(sector.percent.toFixed(1))}
+              >
+                <span
+                  style={{
+                    width: `${sector.percent}%`,
+                    backgroundColor: sector.color,
+                    color: sector.color,
+                  }}
+                />
+              </span>
+            </div>
           ))}
         </div>
       )}

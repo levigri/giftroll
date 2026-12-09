@@ -79,7 +79,9 @@ async function lockProgress(
 
 async function lockWinterLeaderboard(tx: Prisma.TransactionClient): Promise<void> {
   // Serialize score changes so concurrent deposits/cases cannot miss a displacement.
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026120801)`
+  // Функция возвращает void: Prisma не умеет читать колонку такого типа (P2010),
+  // поэтому сравниваем результат с NULL и возвращаем boolean.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(2026120801) IS NULL AS locked`
 }
 
 async function getWinterTopRows(

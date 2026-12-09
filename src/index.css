@@ -289,10 +289,34 @@ select {
   color: #ffd700;
 }
 
+.app .pvp__lobby-title {
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.app .pvp__lobby-hint {
+  color: #b8bdc8;
+}
+
 .app .pvp__player {
+  min-height: 44px;
+  padding: 10px 12px;
   border-radius: 14px;
   background-color: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.app .pvp__player-name {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.app .pvp__player-chance {
+  color: #d1d5db;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .app .pvp__player--me {
