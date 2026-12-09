@@ -28,6 +28,9 @@ export default function LiveFeed() {
         if (!initializedRef.current) {
           initializedRef.current = true
           for (const drop of ordered) seenIdsRef.current.add(drop.id)
+          // The API returns newest drops first. Render chronologically so each
+          // incoming prize is appended on the right, then start at that right edge.
+          pendingScrollRef.current = 'auto'
           setDrops(ordered)
           return
         }
