@@ -11,6 +11,7 @@ import {
   getCurrentRound,
   getMyHistory,
   getRecentHistory,
+  leaveWaitingRound,
   joinRound,
 } from '../services/pvp.js'
 
@@ -29,6 +30,8 @@ const addBetSchema = z.object({
     .finite('extraStars must be finite')
     .positive('extraStars must be positive'),
 })
+
+const leaveSchema = z.object({ roundId: z.string().min(1, 'roundId is required') })
 
 function sendGameError(reply: FastifyReply, err: unknown) {
   if (err instanceof GameError) {
@@ -112,6 +115,29 @@ export const pvpRoutes: FastifyPluginAsync = async (fastify) => {
 
       try {
         return await addToBet(user.id, parsed.data.roundId, parsed.data.extraStars)
+      } catch (err) {
+        return sendGameError(reply, err)
+      }
+    },
+  )
+
+  // POST /api/pvp/leave - отменить одиночное ожидание и вернуть ставку.
+  fastify.post(
+    '/api/pvp/leave',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) {
+        return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+      }
+
+      const parsed = parseBody(leaveSchema, request.body)
+      if (!parsed.ok) {
+        return reply.code(400).send({ error: parsed.error, code: 'VALIDATION_ERROR' })
+      }
+
+      try {
+        return await leaveWaitingRound(user.id, parsed.data.roundId)
       } catch (err) {
         return sendGameError(reply, err)
       }

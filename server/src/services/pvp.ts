@@ -408,9 +408,6 @@ export async function joinRound(
     { timeout: 10000 },
   )
 
-  // Ставка списана — отыгрываем депозитную часть и платим рефереру 10%.
-  if (currency === 'STARS') processWagering(userId, stake, 'pvp', round.id).catch(console.error)
-
   // Таймер взводится только если отсчёт начался именно этим входом.
   if (startedNow) {
     scheduleSpin(round.id, roundEndsAt(round.startedAt))
@@ -422,6 +419,51 @@ export async function joinRound(
     endsAt: roundEndsAt(round.startedAt)?.toISOString() ?? null,
     round: roundView,
   }
+}
+
+/** Cancels a one-player lobby and refunds the full stake before an opponent joins. */
+export async function leaveWaitingRound(
+  userId: bigint,
+  roundId: string,
+): Promise<{ ok: true; currency: GameCurrency; refundedAmount: number; newBalance: number }> {
+  return prisma.$transaction(async (tx) => {
+    await lockLobby(tx)
+
+    const round = await tx.pvpRound.findUnique({ where: { id: roundId } })
+    if (!round || round.status !== 'open' || round.startedAt !== null) {
+      throw new GameError('ROUND_CLOSED', 'Выйти можно только до присоединения соперника', 409)
+    }
+
+    const participants = await tx.pvpParticipant.findMany({ where: { roundId } })
+    if (participants.length !== 1 || participants[0].userId !== userId || participants[0].isBot) {
+      throw new GameError('NOT_WAITING_ALONE', 'Раунд уже не ждёт только вашу ставку', 409)
+    }
+
+    const participant = participants[0]
+    const currency = round.currency as GameCurrency
+    const rows = await tx.$queryRaw<
+      { id: bigint; balance: number; gramBalance: number; cryptoBalance: number }[]
+    >`
+      SELECT id, balance, "gramBalance", "cryptoBalance" FROM users WHERE id = ${userId} FOR UPDATE
+    `
+    const userRow = rows[0]
+    if (!userRow) throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+
+    const newBalance = balanceForCurrency(userRow, currency) + participant.stars
+    await tx.user.update({ where: { id: userId }, data: balanceUpdate(currency, newBalance) })
+    await logTransaction(
+      userId,
+      'PVP_BET',
+      participant.stars,
+      `Возврат ставки PvP: выход до начала раунда (${currencyLabel(currency)})`,
+      tx,
+      currency,
+    )
+    // Удаление раунда каскадно удалит единственную запись участника.
+    await tx.pvpRound.delete({ where: { id: roundId } })
+
+    return { ok: true, currency, refundedAmount: participant.stars, newBalance }
+  }, { timeout: 10000 })
 }
 
 /** Докид ⭐ к своей ставке, пока раунд открыт. */
@@ -502,11 +544,6 @@ export async function addToBet(
     { timeout: 10000 },
   )
 
-  // Докид — тоже расход: отыгрываем депозитную часть и платим рефереру.
-  if (updatedRound.currency === 'STARS') {
-    processWagering(userId, extraAmount, 'pvp', roundId).catch(console.error)
-  }
-
   const roundView = await buildRoundView(updatedRound, userId)
   return { ok: true, round: roundView }
 }
@@ -557,6 +594,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
           rakeStars: round.rakeStars,
           refunded: round.winnerId === null,
           winterDisplacements: [] as WinterTopFiveDisplacement[],
+          newlyFinished: false,
         }
       }
 
@@ -599,6 +637,7 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
           rakeStars: 0,
           refunded: true,
           winterDisplacements: [] as WinterTopFiveDisplacement[],
+          newlyFinished: true,
         }
       }
 
@@ -658,12 +697,23 @@ export async function performSpin(roundId: string): Promise<PvpSpinResult> {
         rakeStars,
         refunded: false,
         winterDisplacements,
+        newlyFinished: true,
       }
     },
     { timeout: 10000 },
   )
 
   await notifyWinterTopFiveDisplacements(result.winterDisplacements)
+
+  // Wagering/referral credit is counted only after a real round was played.
+  // A cancelled one-player lobby therefore returns the stake without awarding referral credit.
+  if (result.newlyFinished && !result.refunded && result.round.currency === 'STARS') {
+    for (const participant of result.participants) {
+      if (!participant.isBot) {
+        processWagering(participant.userId, participant.stars, 'pvp', roundId).catch(console.error)
+      }
+    }
+  }
 
   console.log(
     `[PVP] round=${result.round.id} participants=${result.participants.length} ` +

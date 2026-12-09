@@ -320,6 +320,16 @@ export async function pvpAddBet(
   })
 }
 
+/** Отменить ожидание соперника и получить обратно свою ставку. */
+export async function pvpLeave(
+  roundId: string,
+): Promise<{ ok: true; currency: GameCurrency; refundedAmount: number; newBalance: number }> {
+  return request<{ ok: true; currency: GameCurrency; refundedAmount: number; newBalance: number }>(
+    '/api/pvp/leave',
+    { method: 'POST', body: JSON.stringify({ roundId }) },
+  )
+}
+
 /** Последние сыгранные раунды игрока. */
 export async function pvpGetHistory(): Promise<PvpHistoryEntry[]> {
   return request<PvpHistoryEntry[]>('/api/pvp/history')

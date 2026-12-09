@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Clock, Lock, Plus, Swords, Trophy } from 'lucide-react'
+import { Clock, Lock, LogOut, Plus, Swords, Trophy } from 'lucide-react'
 import type {
   PvpHistoryEntry,
   PvpJoinResponse,
@@ -7,7 +7,7 @@ import type {
   PvpRoundView,
   GameCurrency,
 } from '../api/types'
-import { ApiError, pvpAddBet, pvpGetCurrent, pvpGetHistory, pvpGetRecent, pvpJoin } from '../api/client'
+import { ApiError, pvpAddBet, pvpGetCurrent, pvpGetHistory, pvpGetRecent, pvpJoin, pvpLeave } from '../api/client'
 import { errorFeedback, getTelegramUser, successFeedback, tapFeedback } from '../telegram'
 import BetSlider, { MAX_BET_STARS, MIN_BET_STARS } from '../components/BetSlider'
 import PvpRoulette from '../components/PvpRoulette'
@@ -274,6 +274,7 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
   const [roundId, setRoundId] = useState<string | null>(null)
   /** Идёт вход: UI уже в 'in_round', ответ pvpJoin ещё в пути. */
   const [joining, setJoining] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [showAddBet, setShowAddBet] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState<string | null>(null)
@@ -289,6 +290,7 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
   // Пока вход не подтверждён, ответы polling без меня игнорируем: сервер
   // просто ещё не знает о моей ставке.
   const joiningRef = useRef(false)
+  const leavingRef = useRef(false)
   // Polling ref (Баг №2): остановка при spinning и result
   const pollRef = useRef<number | null>(null)
   // Защита от затирания докида устаревшим ответом поллинга
@@ -365,6 +367,7 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
   const applyRound = useCallback(
     (next: PvpRoundView | null) => {
       if (next === null) {
+        if (leavingRef.current) return
         // Пока вход не подтверждён, пустой ответ значит «ставка ещё не применена»,
         // а не «раунд закончился».
         if (phaseRef.current === 'in_round' && !joiningRef.current) {
@@ -779,6 +782,50 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
   const maxBet = Math.min(maxBetLimit, Math.max(minBet, balance))
   /** В раунде пока один участник: либо вхожу я, либо жду живого соперника. */
   const waitingForOpponent = joining || (round !== null && round.participants.length < 2)
+  const canLeaveRound = Boolean(
+    round &&
+      !joining &&
+      roundId !== null &&
+      round.status === 'open' &&
+      round.endsAt === null &&
+      round.participants.length === 1 &&
+      round.participants[0]?.isMe,
+  )
+
+  const handleLeaveRound = () => {
+    if (!canLeaveRound || roundId === null || leavingRef.current) return
+
+    const targetRoundId = roundId
+    tapFeedback('light')
+    leavingRef.current = true
+    setLeaving(true)
+
+    void (async () => {
+      try {
+        const response = await pvpLeave(targetRoundId)
+        onBalanceChange?.(response.currency, response.newBalance)
+        setRound(null)
+        setRoundId(null)
+        setResult(null)
+        setPhase('idle')
+        setJoining(false)
+        joiningRef.current = false
+        setShowAddBet(false)
+        setOverlayReady(false)
+        optimisticStarsRef.current = null
+        successFeedback()
+        void onRefreshMe()
+        void loadHistory()
+      } catch (err: unknown) {
+        console.error('[PVP] leave waiting round failed:', err)
+        errorFeedback()
+        showError(err)
+      } finally {
+        leavingRef.current = false
+        setLeaving(false)
+      }
+    })()
+  }
 
   // Данные для полноэкранного оверлея победителя.
   const winnerParticipant =
@@ -937,6 +984,18 @@ export default function PvpPage({ balance, currency, conversionFactor, onRefresh
 
             {waitingForOpponent && (
               <div className="pvp__player pvp__player--waiting">Ищем соперника...</div>
+            )}
+
+            {canLeaveRound && (
+              <button
+                type="button"
+                className="ghost-btn flex items-center justify-center gap-2 py-3 text-sm"
+                onClick={handleLeaveRound}
+                disabled={leaving}
+              >
+                <LogOut size={15} className="text-rose-300" />
+                {leaving ? 'Возвращаем ставку…' : 'Выйти и вернуть ставку'}
+              </button>
             )}
 
             <div className="pvp__lobby-hint">
