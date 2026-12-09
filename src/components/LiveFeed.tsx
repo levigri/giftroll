@@ -23,13 +23,13 @@ export default function LiveFeed() {
       try {
         const next = await getDropsFeed(10)
         if (cancelled) return
-        const ordered = [...next].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+        // Keep the newest prize first so the visible left edge always starts
+        // with the latest drops, even when the WebView ignores scroll requests.
+        const ordered = [...next].sort((left, right) => right.createdAt.localeCompare(left.createdAt))
 
         if (!initializedRef.current) {
           initializedRef.current = true
           for (const drop of ordered) seenIdsRef.current.add(drop.id)
-          // The API returns newest drops first. Render chronologically so each
-          // incoming prize is appended on the right, then start at that right edge.
           pendingScrollRef.current = 'auto'
           setDrops(ordered)
           return
@@ -39,7 +39,7 @@ export default function LiveFeed() {
         for (const drop of ordered) seenIdsRef.current.add(drop.id)
         if (additions.length > 0) {
           pendingScrollRef.current = 'smooth'
-          setDrops((current) => [...current, ...additions].slice(-20))
+          setDrops((current) => [...additions, ...current].slice(0, 20))
         }
       } catch {
         // Keep the previous feed on a temporary network error.
@@ -61,7 +61,12 @@ export default function LiveFeed() {
     const viewport = viewportRef.current
     if (!behavior || !viewport) return
     pendingScrollRef.current = null
-    viewport.scrollTo({ left: viewport.scrollWidth, behavior })
+    // Newest items are placed first, so return to the left edge to show them.
+    requestAnimationFrame(() => {
+      if (viewportRef.current === viewport) {
+        viewport.scrollTo({ left: 0, behavior })
+      }
+    })
   }, [drops])
 
   if (drops.length === 0) return null
