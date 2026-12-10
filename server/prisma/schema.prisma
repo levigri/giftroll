@@ -62,6 +62,7 @@ model User {
   upgraderAttempts UpgraderAttempt[]
   winterEventProgress WinterEventProgress?
   winterEventLedger WinterEventLedger[]
+  winterSnowflakeGifts WinterSnowflakeGift[]
   monthlyStoryCaseProgress MonthlyStoryCaseProgress?
 
   @@index([referredBy])
@@ -347,6 +348,24 @@ model WinterEventLedger {
   @@unique([userId, sourceType, sourceId])
   @@index([userId, createdAt])
   @@map("winter_event_ledger")
+}
+
+model WinterSnowflakeGift {
+  id          String    @id @default(cuid())
+  userId      BigInt
+  campaignId  String
+  recipientType String
+  snowballs   Int
+  sentAt      DateTime?
+  claimedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, sentAt])
+  @@index([userId, createdAt])
+  @@map("winter_snowflake_gifts")
 }
 
 model WinterEventSettlement {

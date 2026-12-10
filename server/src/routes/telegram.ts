@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import { Bot, webhookCallback } from 'grammy'
 import { z } from 'zod'
@@ -8,6 +9,7 @@ import { authenticateTelegram } from '../middleware/auth.js'
 import { parseBody } from '../utils/validators.js'
 import { bindReferrer } from '../services/referral.js'
 import { upsertUserFromTelegram } from '../utils/telegram.js'
+import { claimWinterSnowflakeGift, isWinterEventActive } from '../services/winterEvent.js'
 import {
   DepositError,
   callTelegramApi,
@@ -19,6 +21,7 @@ import {
 const setupWebhookSchema = z.object({
   publicUrl: z.string().url('publicUrl must be a valid URL'),
 })
+const SNOWFLAKE_GIFT_CAMPAIGN_ID = 'winter-snowflake-gift-2026-12-10'
 
 export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
   const bot = new Bot(env.BOT_TOKEN)
@@ -46,6 +49,7 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       }
   let broadcastState: BroadcastState | null = null
   let broadcastRunning = false
+  let snowflakeGiftRunning = false
 
   const isAdmin = (telegramId: number | undefined): boolean =>
     telegramId !== undefined && env.ADMIN_ID !== undefined && BigInt(telegramId) === env.ADMIN_ID
@@ -80,6 +84,25 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
       SELECT u.id FROM users u WHERE ${INACTIVE_USERS_WHERE} ORDER BY u."createdAt" ASC
     `
 
+  const findActiveUserIds = async (): Promise<bigint[]> => {
+    const rows = await prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT u.id FROM users u
+      WHERE u."isBanned" = false
+        AND ${LAST_ACTIVITY_SQL} >= now() - make_interval(days => ${INACTIVE_DAYS}::int)
+    `
+    return rows
+      .map(({ id }) => id)
+      .filter((id) => env.ADMIN_ID === undefined || id !== env.ADMIN_ID)
+  }
+
+  const shuffle = <T,>(values: T[]): T[] => {
+    for (let index = values.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1))
+      ;[values[index], values[swapIndex]] = [values[swapIndex], values[index]]
+    }
+    return values
+  }
+
   // «Пополняли» — есть хотя бы одно успешное пополнение в любой валюте.
   const DEPOSITORS_WHERE = Prisma.sql`u."isBanned" = false AND EXISTS (
     SELECT 1 FROM deposits d WHERE d."userId" = u.id AND d.status = 'completed'
@@ -96,6 +119,114 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     prisma.$queryRaw<Array<{ id: bigint }>>`
       SELECT u.id FROM users u WHERE ${DEPOSITORS_WHERE} ORDER BY u."createdAt" ASC
     `
+
+  bot.command('snowgift', async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return
+    if (snowflakeGiftRunning) {
+      await ctx.reply('Рассылка снежинок уже выполняется.')
+      return
+    }
+    if (!isWinterEventActive()) {
+      await ctx.reply('Зимний турнир уже завершён, снежинки получить нельзя.')
+      return
+    }
+
+    snowflakeGiftRunning = true
+    await ctx.reply('❄️ Подготавливаю личные подарки со снежинками…')
+
+    void (async () => {
+      let sent = 0
+      let failed = 0
+      let activeCount = 0
+      let randomCount = 0
+      const campaignId = SNOWFLAKE_GIFT_CAMPAIGN_ID
+
+      try {
+        let claims = await prisma.winterSnowflakeGift.findMany({ where: { campaignId } })
+        if (claims.length === 0) {
+          const activeIds = await findActiveUserIds()
+          activeCount = activeIds.length
+          const activeSet = new Set(activeIds.map(String))
+          const everyone = await prisma.user.findMany({
+            where: { isBanned: false },
+            select: { id: true },
+          })
+          const randomPool = shuffle(everyone
+            .map(({ id }) => id)
+            .filter((id) =>
+              !activeSet.has(String(id)) &&
+              (env.ADMIN_ID === undefined || id !== env.ADMIN_ID),
+            ))
+          const randomIds = randomPool.slice(0, 5)
+          randomCount = randomIds.length
+          const rows: Prisma.WinterSnowflakeGiftCreateManyInput[] = [
+            ...activeIds.map((userId) => ({
+              id: randomUUID(),
+              userId,
+              campaignId,
+              recipientType: 'ACTIVE',
+              snowballs: 1 + Math.floor(Math.random() * 5),
+            })),
+            ...randomIds.map((userId) => ({
+              id: randomUUID(),
+              userId,
+              campaignId,
+              recipientType: 'RANDOM',
+              snowballs: 2,
+            })),
+          ]
+          if (rows.length > 0) {
+            await prisma.winterSnowflakeGift.createMany({ data: rows, skipDuplicates: true })
+          }
+          claims = await prisma.winterSnowflakeGift.findMany({ where: { campaignId } })
+        }
+
+        const pending = claims.filter((claim) => !claim.sentAt)
+        for (const claim of pending) {
+          try {
+            await bot.api.sendPhoto(
+              claim.userId.toString(),
+              'https://giftroll-six.vercel.app/winter-snowflake-reward.jpeg',
+              {
+                caption: '❄️ Для тебя подготовлен подарок в Новогоднем турнире GiftRoll. Нажми «Получить», чтобы добавить снежинки в рейтинг.',
+                reply_markup: {
+                  inline_keyboard: [[{
+                    text: '❄️ Получить',
+                    callback_data: `snowgift:${claim.id}`,
+                  }]],
+                },
+              },
+            )
+            await prisma.winterSnowflakeGift.update({
+              where: { id: claim.id },
+              data: { sentAt: new Date() },
+            })
+            sent += 1
+          } catch (error: unknown) {
+            failed += 1
+            const message = error instanceof Error ? error.message : String(error)
+            fastify.log.warn(`[SnowflakeGift] delivery failed for user ${claim.userId}: ${message}`)
+          }
+          await delay(50)
+        }
+
+        const summary = claims.length === 0
+          ? 'Не нашёл подходящих игроков для подарков.'
+          : pending.length === 0
+            ? `Для акции ${campaignId} все личные сообщения уже были отправлены.`
+            : `✅ Подарки со снежинками отправлены.\nАктивные игроки (до 3 дней): ${activeCount || claims.filter((claim) => claim.recipientType === 'ACTIVE').length} · 1–5 ❄️\nСлучайные игроки: ${randomCount || claims.filter((claim) => claim.recipientType === 'RANDOM').length} · по 2 ❄️\nОтправлено: ${sent}\nОшибок: ${failed}${failed > 0 ? '\nНеотправленные можно повторить командой /snowgift.' : ''}`
+        await ctx.api.sendMessage(ctx.chat.id, summary).catch((error: unknown) => {
+          fastify.log.error(error, '[SnowflakeGift] could not report campaign result')
+        })
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error)
+        fastify.log.error(`[SnowflakeGift] campaign failed: ${message}`)
+        await ctx.api.sendMessage(ctx.chat.id, `❌ Не удалось подготовить подарки: ${message.slice(0, 300)}`).catch(() => undefined)
+      } finally {
+        snowflakeGiftRunning = false
+      }
+    })()
+  })
 
   bot.command('broadcast', async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return
@@ -368,6 +499,22 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
         broadcastRunning = false
       }
     })()
+  })
+
+  bot.callbackQuery(/^snowgift:([0-9a-f-]{36})$/i, async (ctx) => {
+    const result = await claimWinterSnowflakeGift(BigInt(ctx.from.id), ctx.match[1])
+    if (result.status === 'CLAIMED') {
+      await ctx.answerCallbackQuery({ text: `Получено +${result.snowballs} ❄️` })
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => undefined)
+      return
+    }
+
+    const text = result.status === 'ALREADY_CLAIMED'
+      ? 'Этот подарок уже получен.'
+      : result.status === 'EXPIRED'
+        ? 'Срок получения подарка закончился.'
+        : 'Эта кнопка предназначена другому аккаунту.'
+    await ctx.answerCallbackQuery({ text, show_alert: true })
   })
 
   // Always stop Telegram's button spinner, including callbacks from stale keyboards.

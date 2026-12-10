@@ -149,6 +149,68 @@ async function hasLedgerEntry(
   )
 }
 
+export type WinterSnowflakeGiftClaimResult =
+  | { status: 'CLAIMED'; snowballs: number }
+  | { status: 'ALREADY_CLAIMED' | 'NOT_FOUND' | 'EXPIRED' }
+
+/** Redeem a personal Telegram button exactly once for its assigned account. */
+export async function claimWinterSnowflakeGift(
+  userId: bigint,
+  giftId: string,
+): Promise<WinterSnowflakeGiftClaimResult> {
+  const result = await prisma.$transaction(async (tx): Promise<{
+    claim: WinterSnowflakeGiftClaimResult
+    displacements: WinterTopFiveDisplacement[]
+  }> => {
+    await tx.$queryRaw`SELECT "id" FROM winter_snowflake_gifts WHERE "id" = ${giftId} FOR UPDATE`
+    const gift = await tx.winterSnowflakeGift.findUnique({ where: { id: giftId } })
+    if (!gift || gift.userId !== userId) {
+      return { claim: { status: 'NOT_FOUND' }, displacements: [] }
+    }
+    if (gift.claimedAt) {
+      return { claim: { status: 'ALREADY_CLAIMED' }, displacements: [] }
+    }
+    if (!isWinterEventActive()) {
+      return { claim: { status: 'EXPIRED' }, displacements: [] }
+    }
+
+    await lockProgress(tx, userId)
+    if (!isWinterEventActive()) {
+      return { claim: { status: 'EXPIRED' }, displacements: [] }
+    }
+
+    const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
+    await tx.winterEventLedger.create({
+      data: {
+        userId,
+        sourceType: 'GIFT',
+        sourceId: gift.id,
+        snowballs: gift.snowballs,
+        starsAmount: 0,
+      },
+    })
+    await tx.winterEventProgress.update({
+      where: { userId },
+      data: { snowballs: { increment: gift.snowballs } },
+    })
+    await tx.winterSnowflakeGift.update({
+      where: { id: gift.id },
+      data: { claimedAt: new Date() },
+    })
+
+    const displacements = isWinterEventAdmin(userId)
+      ? []
+      : await findTopFiveDisplacements(tx, previousTopFive, userId)
+    return {
+      claim: { status: 'CLAIMED', snowballs: gift.snowballs },
+      displacements,
+    }
+  })
+
+  await notifyWinterTopFiveDisplacements(result.displacements)
+  return result.claim
+}
+
 /** A confirmed deposit gives one snowball per 10 paid Stars-equivalent, excluding bonuses. */
 export async function recordWinterDeposit(
   tx: Prisma.TransactionClient,
