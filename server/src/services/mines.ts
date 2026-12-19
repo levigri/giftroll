@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 import { processWagering } from './deposit.js'
@@ -112,6 +113,50 @@ type LockedUser = {
   isBetaMode: boolean
 }
 
+/**
+ * Пустой активный раунд (ни одна клетка не открыта) отменяется с возвратом ставки:
+ * он не даёт информации о поле и не должен блокировать игрока.
+ */
+async function cancelEmptyRound(
+  tx: Prisma.TransactionClient,
+  userId: bigint,
+  round: {
+    id: string
+    bet: number
+    currency: string
+    isBetaMode: boolean
+    revealed: number[]
+    status: string
+  },
+): Promise<number | null> {
+  if (round.status !== 'active' || round.revealed.length > 0) return null
+  let newBalance: number | null = null
+  if (!round.isBetaMode) {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { balance: true, gramBalance: true, cryptoBalance: true },
+    })
+    if (user) {
+      const currency = round.currency as GameCurrency
+      newBalance = balanceForCurrency(user, currency) + round.bet
+      await tx.user.update({ where: { id: userId }, data: balanceUpdate(currency, newBalance) })
+      await logTransaction(
+        userId,
+        'MINES',
+        round.bet,
+        `Возврат ставки в «Минах»: раунд отменён (${currencyLabel(currency)})`,
+        tx,
+        currency,
+      )
+    }
+  }
+  await tx.minesRound.update({
+    where: { id: round.id },
+    data: { status: 'cancelled', payout: 0, finishedAt: new Date() },
+  })
+  return newBalance
+}
+
 export async function startMinesRound(
   userId: bigint,
   bet: number,
@@ -149,14 +194,25 @@ export async function startMinesRound(
       const rows = await tx.$queryRaw<LockedUser[]>`
         SELECT id, balance, "gramBalance", "cryptoBalance", "isBetaMode" FROM users WHERE id = ${userId} FOR UPDATE
       `
-      const userRow = rows[0]
+      let userRow = rows[0]
       if (!userRow) {
         throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
       }
 
       const active = await tx.minesRound.findFirst({ where: { userId, status: 'active' } })
       if (active) {
-        throw new GameError('ROUND_ACTIVE', 'У вас уже есть активный раунд игры «Мины»', 409)
+        // Пустой раунд (без открытых клеток) закрываем с возвратом ставки.
+        const closed = await cancelEmptyRound(tx, userId, active)
+        if (closed === null) {
+          throw new GameError('ROUND_ACTIVE', 'У вас уже есть активный раунд игры «Мины»', 409)
+        }
+        const rowsAfter = await tx.$queryRaw<LockedUser[]>`
+          SELECT id, balance, "gramBalance", "cryptoBalance", "isBetaMode" FROM users WHERE id = ${userId} FOR UPDATE
+        `
+        if (!rowsAfter[0]) {
+          throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+        }
+        userRow = rowsAfter[0]
       }
 
       const currentBalance = balanceForCurrency(userRow, currency)
@@ -388,9 +444,18 @@ export async function cashoutMines(
 }
 
 export async function getActiveMinesRound(userId: bigint): Promise<MinesRoundView | null> {
-  const round = await prisma.minesRound.findFirst({
-    where: { userId, status: 'active' },
-    orderBy: { createdAt: 'desc' },
+  // Пустой активный раунд закрываем с возвратом ставки, чтобы он не блокировал игру.
+  const round = await prisma.$transaction(async (tx) => {
+    const active = await tx.minesRound.findFirst({
+      where: { userId, status: 'active' },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (!active) return null
+    if (active.revealed.length === 0) {
+      await cancelEmptyRound(tx, userId, active)
+      return null
+    }
+    return active
   })
   if (!round) {
     return null
