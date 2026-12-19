@@ -2,6 +2,7 @@ import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 import { processWagering } from './deposit.js'
 import { logTransaction } from './transaction.js'
+import { notifyWinterTopFiveDisplacements, recordWinterMinesBet } from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -185,10 +186,16 @@ export async function startMinesRound(
         },
       })
 
-      return { round, newBalance, isBetaMode: userRow.isBetaMode }
+      const winterDisplacements = userRow.isBetaMode
+        ? []
+        : await recordWinterMinesBet(tx, userId, round.id, betStars)
+
+      return { round, newBalance, isBetaMode: userRow.isBetaMode, winterDisplacements }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   console.log(
     `[MINES] start user=${userId} bet=${bet} currency=${currency} board=${boardDimension} mines=${mineCount} id=${result.round.id}`,

@@ -27,6 +27,18 @@ const CASE_SNOWBALL_TIERS = [
   { minStars: 5_000, snowballs: 30 },
 ] as const
 
+const MINES_SNOWBALL_TIERS = [
+  { minStars: 10, snowballs: 1 },
+  { minStars: 100, snowballs: 3 },
+  { minStars: 250, snowballs: 5 },
+  { minStars: 500, snowballs: 8 },
+  { minStars: 1_000, snowballs: 15 },
+  { minStars: 2_000, snowballs: 20 },
+  { minStars: 5_000, snowballs: 30 },
+] as const
+
+const MINES_FIRST_BET_BONUS = 3
+
 const WINTER_PRIZES = [
   { kind: 'NFT', name: 'Love Potion', emoji: '🧪', price: 1_480 },
   { kind: 'NFT', name: 'Top Hat', emoji: '🎩', price: 1_040 },
@@ -285,6 +297,50 @@ export async function recordWinterCaseSpend(
     },
   })
   return isWinterEventAdmin(userId) ? [] : findTopFiveDisplacements(tx, previousTopFive, userId)
+}
+
+/** Реальная ставка в «Минах»: снежинки по уровню ставки + 3 ❄️ за первую ставку. */
+export async function recordWinterMinesBet(
+  tx: Prisma.TransactionClient,
+  userId: bigint,
+  roundId: string,
+  betStars: number,
+): Promise<WinterTopFiveDisplacement[]> {
+  if (!isWinterEventActive() || !Number.isFinite(betStars) || betStars <= 0) return []
+
+  await lockProgress(tx, userId)
+  if (!isWinterEventActive()) return []
+  if (await hasLedgerEntry(tx, userId, 'MINES', roundId)) return []
+
+  const tierSnowballs = MINES_SNOWBALL_TIERS.reduce(
+    (reward, tier) => (betStars >= tier.minStars ? tier.snowballs : reward),
+    0,
+  )
+  const firstBonus = (await hasLedgerEntry(tx, userId, 'MINES_BONUS', 'first'))
+    ? 0
+    : MINES_FIRST_BET_BONUS
+  const snowballs = tierSnowballs + firstBonus
+  const previousTopFive = snowballs > 0 && !isWinterEventAdmin(userId)
+    ? await getWinterTopRows(tx, 5)
+    : []
+
+  await tx.winterEventLedger.create({
+    data: { userId, sourceType: 'MINES', sourceId: roundId, snowballs: tierSnowballs, starsAmount: betStars },
+  })
+  if (firstBonus > 0) {
+    await tx.winterEventLedger.create({
+      data: { userId, sourceType: 'MINES_BONUS', sourceId: 'first', snowballs: firstBonus, starsAmount: 0 },
+    })
+  }
+  if (snowballs > 0) {
+    await tx.winterEventProgress.update({
+      where: { userId },
+      data: { snowballs: { increment: snowballs } },
+    })
+  }
+  return snowballs > 0 && !isWinterEventAdmin(userId)
+    ? findTopFiveDisplacements(tx, previousTopFive, userId)
+    : []
 }
 
 /** Adds admin-granted snowballs and returns any public top-five displacement messages. */

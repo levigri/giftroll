@@ -21,9 +21,6 @@ const DEFAULT_BET_BY_CURRENCY: Record<GameCurrency, number> = {
   CRYPTO: 1,
 }
 
-type PlayMode = 'real' | 'demo'
-type DemoRoundState = 'idle' | 'playing' | 'hit' | 'cleared' | 'stopped'
-
 function getMultiplier(totalCells: number, mineCount: number, safeOpens: number): number {
   if (safeOpens <= 0) return RETURN_FACTOR
   let survivalChance = 1
@@ -64,17 +61,10 @@ export default function MinesPage({
   onCurrencyChange,
   onCurrencyLockChange,
 }: MinesPageProps) {
-  const [mode, setMode] = useState<PlayMode>('real')
   const [boardDimension, setBoardDimension] = useState<number>(5)
   const [mineCount, setMineCount] = useState<number>(5)
 
-  // Демо-режим: полностью локальный, без баланса. Мины не заданы заранее —
-  // в demoMines только уже найденные мины, остальное решает случай при клике.
-  const [demoMines, setDemoMines] = useState<Set<number>>(() => new Set())
-  const [demoRevealed, setDemoRevealed] = useState<Set<number>>(() => new Set())
-  const [demoState, setDemoState] = useState<DemoRoundState>('idle')
-
-  // Реальный режим: раунд и поле хранит сервер.
+  // Раунд и поле хранит сервер.
   const [realRound, setRealRound] = useState<MinesRoundView | null>(null)
   const [betDraft, setBetDraft] = useState(() => String(DEFAULT_BET_BY_CURRENCY[currency]))
   const [busy, setBusy] = useState(false)
@@ -88,36 +78,30 @@ export default function MinesPage({
   const totalCells = boardDimension * boardDimension
   const maxSafeOpens = Math.min(totalCells - 1, totalCells - mineCount)
   const realStatus = realRound?.status ?? 'idle'
-  const isRealPlaying = mode === 'real' && realStatus === 'active'
-  const isDemoPlaying = mode === 'demo' && demoState === 'playing'
-  const isPlaying = isRealPlaying || isDemoPlaying
+  const isPlaying = realStatus === 'active'
 
-  const safeOpened = mode === 'real'
-    ? realRound
-      ? realRound.status === 'active'
-        ? realRound.revealed.length
-        : realRound.revealed.filter((index) => !(realRound.mines ?? []).includes(index)).length
-      : 0
-    : demoRevealed.size - demoMines.size
+  const safeOpened = realRound
+    ? realRound.status === 'active'
+      ? realRound.revealed.length
+      : realRound.revealed.filter((index) => !(realRound.mines ?? []).includes(index)).length
+    : 0
 
   const featuredStep = isPlaying
     ? Math.min(safeOpened + 1, maxSafeOpens)
     : Math.max(1, Math.min(safeOpened, maxSafeOpens))
   const featuredMultiplier = getMultiplier(totalCells, mineCount, featuredStep)
-  const isFinished = mode === 'real'
-    ? realStatus === 'lost' || realStatus === 'cashed'
-    : demoState === 'hit' || demoState === 'cleared' || demoState === 'stopped'
+  const isFinished = realStatus === 'lost' || realStatus === 'cashed'
   const ladderLength = Math.min(6, maxSafeOpens)
   const featuredLabel = isPlaying
     ? safeOpened > 0 ? 'СЛЕДУЮЩАЯ КЛЕТКА ДАЁТ' : 'ПЕРВАЯ КЛЕТКА ДАЁТ'
-    : mode === 'demo' ? 'ДЕМО-КОЭФФИЦИЕНТ' : 'КОЭФФИЦИЕНТ'
+    : 'КОЭФФИЦИЕНТ'
 
-  const activeCurrency = mode === 'real' && realRound ? realRound.currency : currency
+  const activeCurrency = realRound ? realRound.currency : currency
   const minBet = toCurrencyAmount(MIN_BET_STARS, currency, conversionFactor)
   const maxBet = toCurrencyAmount(MAX_BET_STARS, currency, conversionFactor)
 
   const currentPayout = (() => {
-    if (mode !== 'real' || !realRound || realRound.status !== 'active' || safeOpened < 1) return 0
+    if (!realRound || realRound.status !== 'active' || safeOpened < 1) return 0
     const betStars = realRound.bet / conversionFactor
     const multiplier = getMultiplier(totalCells, mineCount, safeOpened)
     return toCurrencyAmount(Math.floor(betStars * multiplier), realRound.currency, conversionFactor)
@@ -153,39 +137,18 @@ export default function MinesPage({
   }, [])
 
   useEffect(() => {
-    if (mode === 'real' && realStatus !== 'active') {
+    if (realStatus !== 'active') {
       setBetDraft(String(DEFAULT_BET_BY_CURRENCY[currency]))
     }
-  }, [currency, mode, realStatus])
-
-  const resetDemo = () => {
-    setDemoMines(new Set())
-    setDemoRevealed(new Set())
-    setDemoState('idle')
-  }
-
-  const switchMode = (next: PlayMode) => {
-    if (next === mode || isPlaying || busy) return
-    tapFeedback('light')
-    setError(null)
-    if (next === 'demo') {
-      if (realStatus !== 'active') setRealRound(null)
-      resetDemo()
-    } else {
-      resetDemo()
-    }
-    setMode(next)
-  }
+  }, [currency, realStatus])
 
   const chooseBoard = (dimension: number) => {
     setBoardDimension(dimension)
     setMineCount((current) => Math.max(3, Math.min(current, dimension * dimension - 1)))
-    if (mode === 'demo') resetDemo()
   }
 
   const changeMineCount = (amount: number) => {
     setMineCount((current) => Math.max(3, Math.min(totalCells - 1, current + amount)))
-    if (mode === 'demo') resetDemo()
   }
 
   const updateBetDraft = (raw: string) => {
@@ -212,12 +175,6 @@ export default function MinesPage({
 
   const startRound = async () => {
     tapFeedback('medium')
-    if (mode === 'demo') {
-      setDemoMines(new Set())
-      setDemoRevealed(new Set())
-      setDemoState('playing')
-      return
-    }
 
     const bet = parseBet()
     if (!Number.isFinite(bet) || bet <= 0) {
@@ -254,55 +211,30 @@ export default function MinesPage({
   }
 
   const handleTileClick = async (index: number) => {
-    if (mode === 'real') {
-      const round = realRound
-      if (!round || round.status !== 'active' || busy || busyCell !== null) return
-      if (round.revealed.includes(index)) return
-      setBusyCell(index)
-      setError(null)
-      tapFeedback('light')
-      try {
-        const updated = await minesOpen(round.id, index)
-        applyRealRound(updated)
-        if (updated.status === 'lost') {
-          tapFeedback('rigid')
-          errorFeedback()
-        } else if (updated.status === 'cashed') {
-          successFeedback()
-          void onRefreshMe()
-        }
-      } catch (err) {
-        showError(formatError(err))
-      } finally {
-        setBusyCell(null)
-      }
-      return
-    }
-
-    if (demoState !== 'playing' || demoRevealed.has(index)) return
-    const nextRevealed = new Set(demoRevealed)
-    nextRevealed.add(index)
-    setDemoRevealed(nextRevealed)
+    const round = realRound
+    if (!round || round.status !== 'active' || busy || busyCell !== null) return
+    if (round.revealed.includes(index)) return
+    setBusyCell(index)
+    setError(null)
     tapFeedback('light')
-
-    const remainingCells = totalCells - demoRevealed.size
-    const remainingMines = mineCount - demoMines.size
-    if (remainingMines > 0 && Math.random() < remainingMines / remainingCells) {
-      const nextMines = new Set(demoMines)
-      nextMines.add(index)
-      setDemoMines(nextMines)
-      setDemoState('hit')
-      tapFeedback('rigid')
-      return
+    try {
+      const updated = await minesOpen(round.id, index)
+      applyRealRound(updated)
+      if (updated.status === 'lost') {
+        tapFeedback('rigid')
+        errorFeedback()
+      } else if (updated.status === 'cashed') {
+        successFeedback()
+        void onRefreshMe()
+      }
+    } catch (err) {
+      showError(formatError(err))
+    } finally {
+      setBusyCell(null)
     }
-    if (safeOpened + 1 === maxSafeOpens) setDemoState('cleared')
   }
 
   const cashout = async () => {
-    if (mode === 'demo') {
-      setDemoState('stopped')
-      return
-    }
     const round = realRound
     if (!round || round.status !== 'active' || busy) return
     if (safeOpened < 1) {
@@ -324,36 +256,24 @@ export default function MinesPage({
     }
   }
 
-  const revealedCells: Set<number> = mode === 'real'
-    ? new Set(realRound?.revealed ?? [])
-    : demoRevealed
-  const mineCells: Set<number> = mode === 'real'
-    ? new Set(realRound?.mines ?? [])
-    : demoMines
+  const revealedCells: Set<number> = new Set(realRound?.revealed ?? [])
+  const mineCells: Set<number> = new Set(realRound?.mines ?? [])
 
   // Шанс, что следующая клетка пустая: падает с каждой открытой клеткой.
   const safeChancePercent = Math.floor(
     ((totalCells - mineCount - safeOpened) / Math.max(1, totalCells - safeOpened)) * 100,
   )
 
-  let statusText = mode === 'real'
-    ? 'Сделай ставку и начни раунд.'
-    : 'Настрой поле и начни демо-раунд.'
+  let statusText = 'Сделай ставку и начни раунд.'
   if (isPlaying) {
     statusText = `Открыто безопасных клеток: ${safeOpened}`
-  } else if (mode === 'real' && realStatus === 'lost') {
+  } else if (realStatus === 'lost') {
     statusText = '💣 Мина! Раунд проигран.'
-  } else if (mode === 'real' && realStatus === 'cashed' && realRound) {
+  } else if (realStatus === 'cashed' && realRound) {
     statusText = `✨ Выигрыш ${formatCurrency(realRound.payout, realRound.currency)} зачислен на баланс.`
-  } else if (mode === 'demo' && demoState === 'hit') {
-    statusText = '💣 Мина! Демо-раунд завершён.'
-  } else if (mode === 'demo' && demoState === 'cleared') {
-    statusText = '✨ Все безопасные клетки открыты!'
-  } else if (mode === 'demo' && demoState === 'stopped') {
-    statusText = 'Демо-раунд завершён.'
   }
 
-  const canCashout = mode === 'real' && isPlaying && safeOpened >= 1
+  const canCashout = isPlaying && safeOpened >= 1
 
   return (
     <section className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/10 bg-[radial-gradient(ellipse_at_50%_45%,rgba(12,50,31,.38),transparent_65%),linear-gradient(160deg,#090e0c,#080b0a_65%,#0d1510)] p-4 shadow-[0_16px_40px_rgba(0,0,0,.28)]">
@@ -363,88 +283,52 @@ export default function MinesPage({
 
       <header className="relative mb-4 flex items-center justify-between gap-2">
         <h2 className="m-0 text-lg font-extrabold text-white">Мины</h2>
-        <div
-          className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/5 p-1"
-          role="tablist"
-          aria-label="Режим игры"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'real'}
-            disabled={isPlaying || busy}
-            onClick={() => switchMode('real')}
-            className={`rounded-lg px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              mode === 'real'
-                ? 'bg-emerald-400/20 text-emerald-100'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Реальная
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'demo'}
-            disabled={isPlaying || busy}
-            onClick={() => switchMode('demo')}
-            className={`rounded-lg px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              mode === 'demo'
-                ? 'bg-emerald-400/20 text-emerald-100'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Демо
-          </button>
-        </div>
       </header>
 
-      {mode === 'real' && (
-        <div className="relative mb-4 rounded-2xl border border-white/[0.08] bg-black/25 p-2.5">
-          <div className="mb-2 flex items-baseline justify-between">
-            <p className="m-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Ставка</p>
-            <p className="m-0 text-[10px] font-bold text-gray-400">
-              Баланс: <span className="text-white">{formatCurrency(balance, currency)}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label="Сумма ставки"
-              value={betDraft}
-              disabled={isPlaying || busy}
-              onChange={(event) => updateBetDraft(event.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-sm font-extrabold text-white outline-none disabled:opacity-50"
-            />
-            <span className="shrink-0 text-xs font-extrabold text-gray-300">
-              {currency === 'STARS' ? '⭐' : currency === 'GRAMS' ? 'Gram' : '$'}
-            </span>
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            {[
-              { label: 'Мин', action: () => setBetTo(minBet) },
-              { label: '½', action: () => setBetTo((parseBet() || 0) / 2) },
-              { label: '×2', action: () => setBetTo((parseBet() || 0) * 2) },
-              { label: 'Макс', action: () => setBetTo(Math.min(maxBet, balance > 0 ? balance : maxBet)) },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                disabled={isPlaying || busy}
-                onClick={item.action}
-                className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[11px] font-extrabold text-gray-300 transition active:scale-95 disabled:opacity-40"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <p className="mb-0 mt-2 text-[10px] text-gray-500">
-            Мин. ставка {formatCurrency(minBet, currency)}, макс. {formatCurrency(maxBet, currency)}.
-            {isBetaMode ? ' Бета-режим: ставки не списываются.' : ''}
+      <div className="relative mb-4 rounded-2xl border border-white/[0.08] bg-black/25 p-2.5">
+        <div className="mb-2 flex items-baseline justify-between">
+          <p className="m-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Ставка</p>
+          <p className="m-0 text-[10px] font-bold text-gray-400">
+            Баланс: <span className="text-white">{formatCurrency(balance, currency)}</span>
           </p>
         </div>
-      )}
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Сумма ставки"
+            value={betDraft}
+            disabled={isPlaying || busy}
+            onChange={(event) => updateBetDraft(event.target.value)}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-sm font-extrabold text-white outline-none disabled:opacity-50"
+          />
+          <span className="shrink-0 text-xs font-extrabold text-gray-300">
+            {currency === 'STARS' ? '⭐' : currency === 'GRAMS' ? 'Gram' : '$'}
+          </span>
+        </div>
+        <div className="mt-2 flex gap-1.5">
+          {[
+            { label: 'Мин', action: () => setBetTo(minBet) },
+            { label: '½', action: () => setBetTo((parseBet() || 0) / 2) },
+            { label: '×2', action: () => setBetTo((parseBet() || 0) * 2) },
+            { label: 'Макс', action: () => setBetTo(Math.min(maxBet, balance > 0 ? balance : maxBet)) },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              disabled={isPlaying || busy}
+              onClick={item.action}
+              className="flex-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[11px] font-extrabold text-gray-300 transition active:scale-95 disabled:opacity-40"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <p className="mb-0 mt-2 text-[10px] text-gray-500">
+          Мин. ставка {formatCurrency(minBet, currency)}, макс. {formatCurrency(maxBet, currency)}.
+          {isBetaMode ? ' Бета-режим: ставки не списываются.' : ''}
+        </p>
+      </div>
 
       <div className="relative mb-4 text-center">
         <p className="mb-0 mt-0 text-[10px] font-bold uppercase tracking-[.2em] text-gray-500">{featuredLabel}</p>
@@ -457,7 +341,7 @@ export default function MinesPage({
             Шанс пустой клетки: {safeChancePercent}%
           </p>
         )}
-        {isRealPlaying && safeOpened >= 1 && (
+        {isPlaying && safeOpened >= 1 && (
           <p className="mb-0 mt-1 text-xs font-extrabold text-emerald-300">
             Выигрыш сейчас: {formatCurrency(currentPayout, activeCurrency)}
           </p>
@@ -473,9 +357,7 @@ export default function MinesPage({
         {Array.from({ length: totalCells }, (_, index) => {
           const isRevealed = revealedCells.has(index)
           const isMine = mineCells.has(index)
-          const finishedShowMines = mode === 'real'
-            ? realStatus === 'lost'
-            : demoState === 'hit' || demoState === 'cleared'
+          const finishedShowMines = realStatus === 'lost'
           const showMine = isMine && finishedShowMines
           const showSafe = isRevealed && !isMine
           const cellBusy = busyCell === index
@@ -595,20 +477,12 @@ export default function MinesPage({
           className="relative flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-4 py-3 text-sm font-extrabold text-[#06130b] shadow-[0_8px_24px_rgba(16,185,129,.16)] transition active:scale-[.98] disabled:opacity-60"
         >
           <Bomb size={16} />
-          {busy
-            ? 'Загрузка…'
-            : isFinished
-              ? 'Играть ещё раз'
-              : mode === 'real'
-                ? 'Начать раунд'
-                : 'Начать демо-раунд'}
+          {busy ? 'Загрузка…' : isFinished ? 'Играть ещё раз' : 'Начать раунд'}
         </button>
       )}
 
       <p className="relative mb-0 mt-3 text-center text-[10px] leading-relaxed text-gray-500">
-        {mode === 'real'
-          ? 'Реальная игра: ставка списывается с баланса, поле генерирует сервер. Возврат 95%.'
-          : 'Демо-режим: коэффициенты с возвратом 95%. Баланс и призы не используются.'}
+        Ставка списывается с баланса, поле генерирует сервер. Возврат 95%.
       </p>
     </section>
   )
