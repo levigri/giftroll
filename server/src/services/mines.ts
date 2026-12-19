@@ -27,6 +27,9 @@ export const MIN_MINE_COUNT = 1
 export const MIN_BET_STARS = 10
 export const MAX_BET_STARS = 25_000
 export const PAYOUT_PERCENT = 95
+/** Дополнительное уменьшение шанса пустой клетки: 5 процентных пунктов за каждую открытую клетку. */
+export const CELL_CHANCE_DECAY = 0.05
+const MIN_SAFE_CHANCE = 0.01
 
 export type MinesRoundStatus = 'active' | 'lost' | 'cashed'
 
@@ -47,13 +50,19 @@ export interface MinesRoundView {
   newBalance: number
 }
 
+/** Шанс, что следующая клетка пустая, если уже открыто safeOpened безопасных клеток. */
+export function minesSafeChance(totalCells: number, mineCount: number, safeOpened: number): number {
+  const natural = (totalCells - mineCount - safeOpened) / (totalCells - safeOpened)
+  return Math.max(MIN_SAFE_CHANCE, natural - CELL_CHANCE_DECAY * safeOpened)
+}
+
 export function minesMultiplier(totalCells: number, mineCount: number, safeOpened: number): number {
   if (safeOpened <= 0) {
     return PAYOUT_PERCENT / 100
   }
   let survivalChance = 1
   for (let opened = 0; opened < safeOpened; opened += 1) {
-    survivalChance *= (totalCells - mineCount - opened) / (totalCells - opened)
+    survivalChance *= minesSafeChance(totalCells, mineCount, opened)
   }
   return PAYOUT_PERCENT / 100 / survivalChance
 }
@@ -240,10 +249,11 @@ export async function openMinesCell(
       const factor = await getCurrencyFactor(currency)
       const currentBalance = balanceForCurrency(userRow, currency)
 
-      // Шанс мины в этой клетке: оставшиеся мины / оставшиеся клетки.
-      const remainingCells = totalCells - round.revealed.length
+      // Шанс пустой клетки падает на 5 п.п. за каждую открытую клетку (видно в UI).
+      const safeOpenedBefore = round.revealed.filter((index) => !round.mines.includes(index)).length
       const remainingMines = round.mineCount - round.mines.length
-      const isMine = remainingMines > 0 && Math.random() < remainingMines / remainingCells
+      const isMine = remainingMines > 0
+        && Math.random() >= minesSafeChance(totalCells, round.mineCount, safeOpenedBefore)
 
       // Мина: раунд проигран, ставка уже списана на старте.
       if (isMine) {

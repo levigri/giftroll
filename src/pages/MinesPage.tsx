@@ -21,11 +21,20 @@ const DEFAULT_BET_BY_CURRENCY: Record<GameCurrency, number> = {
   CRYPTO: 1,
 }
 
+/** Дополнительное уменьшение шанса пустой клетки: 5 п.п. за каждую открытую клетку. */
+const CELL_CHANCE_DECAY = 0.05
+const MIN_SAFE_CHANCE = 0.01
+
+function getSafeChance(totalCells: number, mineCount: number, safeOpened: number): number {
+  const natural = (totalCells - mineCount - safeOpened) / (totalCells - safeOpened)
+  return Math.max(MIN_SAFE_CHANCE, natural - CELL_CHANCE_DECAY * safeOpened)
+}
+
 function getMultiplier(totalCells: number, mineCount: number, safeOpens: number): number {
   if (safeOpens <= 0) return RETURN_FACTOR
   let survivalChance = 1
   for (let opened = 0; opened < safeOpens; opened += 1) {
-    survivalChance *= (totalCells - mineCount - opened) / (totalCells - opened)
+    survivalChance *= getSafeChance(totalCells, mineCount, opened)
   }
   return RETURN_FACTOR / survivalChance
 }
@@ -136,11 +145,10 @@ export default function MinesPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Ставка сохраняется после раунда: при новой игре остаётся та же сумма.
   useEffect(() => {
-    if (realStatus !== 'active') {
-      setBetDraft(String(DEFAULT_BET_BY_CURRENCY[currency]))
-    }
-  }, [currency, realStatus])
+    setBetDraft(String(DEFAULT_BET_BY_CURRENCY[currency]))
+  }, [currency])
 
   const chooseBoard = (dimension: number) => {
     setBoardDimension(dimension)
@@ -260,9 +268,7 @@ export default function MinesPage({
   const mineCells: Set<number> = new Set(realRound?.mines ?? [])
 
   // Шанс, что следующая клетка пустая: падает с каждой открытой клеткой.
-  const safeChancePercent = Math.floor(
-    ((totalCells - mineCount - safeOpened) / Math.max(1, totalCells - safeOpened)) * 100,
-  )
+  const safeChancePercent = Math.floor(getSafeChance(totalCells, mineCount, safeOpened) * 100)
 
   let statusText = 'Сделай ставку и начни раунд.'
   if (isPlaying) {
@@ -339,6 +345,9 @@ export default function MinesPage({
         {!isFinished && (
           <p className="mb-0 mt-1 text-xs font-bold text-emerald-200/80">
             Шанс пустой клетки: {safeChancePercent}%
+            {safeOpened > 0 && (
+              <span className="block text-[10px] font-semibold text-gray-500">−5% за каждую открытую клетку</span>
+            )}
           </p>
         )}
         {isPlaying && safeOpened >= 1 && (
