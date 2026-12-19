@@ -1,0 +1,408 @@
+import { prisma } from '../db/prisma.js'
+import { GameError } from './game.js'
+import { processWagering } from './deposit.js'
+import { logTransaction } from './transaction.js'
+import {
+  balanceForCurrency,
+  balanceUpdate,
+  currencyLabel,
+  currencyToStarsAmount,
+  getCurrencyFactor,
+  roundCurrencyAmount,
+  starsToCurrencyAmount,
+  type GameCurrency,
+} from '../utils/gameCurrency.js'
+
+/**
+ * «Мины»: поле N×N со скрытыми минами. Позиции мин генерируются на сервере.
+ * Множитель = 0.95 / вероятность выжить, матожидание 95% от ставки.
+ */
+
+export const MIN_BOARD_DIMENSION = 3
+export const MAX_BOARD_DIMENSION = 8
+export const MIN_MINE_COUNT = 1
+export const MIN_BET_STARS = 10
+export const MAX_BET_STARS = 25_000
+export const PAYOUT_PERCENT = 95
+
+export type MinesRoundStatus = 'active' | 'lost' | 'cashed'
+
+export interface MinesRoundView {
+  id: string
+  status: MinesRoundStatus
+  currency: GameCurrency
+  bet: number
+  boardDimension: number
+  mineCount: number
+  revealed: number[]
+  /** Позиции мин: только у завершённого раунда. */
+  mines: number[] | null
+  multiplier: number
+  /** Текущий выигрыш при кэшауте (в валюте раунда). */
+  payout: number
+  /** Баланс в валюте раунда после операции. */
+  newBalance: number
+}
+
+export function minesMultiplier(totalCells: number, mineCount: number, safeOpened: number): number {
+  if (safeOpened <= 0) {
+    return PAYOUT_PERCENT / 100
+  }
+  let survivalChance = 1
+  for (let opened = 0; opened < safeOpened; opened += 1) {
+    survivalChance *= (totalCells - mineCount - opened) / (totalCells - opened)
+  }
+  return PAYOUT_PERCENT / 100 / survivalChance
+}
+
+function makeMines(count: number, totalCells: number): number[] {
+  const positions = new Set<number>()
+  while (positions.size < count) {
+    positions.add(Math.floor(Math.random() * totalCells))
+  }
+  return [...positions]
+}
+
+function payoutOf(betStars: number, multiplier: number): number {
+  return Math.floor(betStars * multiplier)
+}
+
+interface RoundRecord {
+  id: string
+  userId: bigint
+  status: string
+  currency: string
+  bet: number
+  betStars: number
+  boardDimension: number
+  mineCount: number
+  mines: number[]
+  revealed: number[]
+  multiplier: number
+  payout: number
+  isBetaMode: boolean
+}
+
+function toView(round: RoundRecord, newBalance: number): MinesRoundView {
+  const status = round.status as MinesRoundStatus
+  return {
+    id: round.id,
+    status,
+    currency: round.currency as GameCurrency,
+    bet: round.bet,
+    boardDimension: round.boardDimension,
+    mineCount: round.mineCount,
+    revealed: round.revealed,
+    mines: status === 'active' ? null : round.mines,
+    multiplier: round.multiplier,
+    payout: round.payout,
+    newBalance,
+  }
+}
+
+type LockedUser = {
+  id: bigint
+  balance: number
+  gramBalance: number
+  cryptoBalance: number
+  isBetaMode: boolean
+}
+
+export async function startMinesRound(
+  userId: bigint,
+  bet: number,
+  currency: GameCurrency,
+  boardDimension: number,
+  mineCount: number,
+): Promise<MinesRoundView> {
+  if (
+    !Number.isInteger(boardDimension) ||
+    boardDimension < MIN_BOARD_DIMENSION ||
+    boardDimension > MAX_BOARD_DIMENSION
+  ) {
+    throw new GameError(
+      'INVALID_BOARD',
+      `Размер поля должен быть от ${MIN_BOARD_DIMENSION} до ${MAX_BOARD_DIMENSION}`,
+      400,
+    )
+  }
+  const totalCells = boardDimension * boardDimension
+  if (!Number.isInteger(mineCount) || mineCount < MIN_MINE_COUNT || mineCount >= totalCells) {
+    throw new GameError('INVALID_MINES', `Число мин должно быть от ${MIN_MINE_COUNT} до ${totalCells - 1}`, 400)
+  }
+
+  const factor = await getCurrencyFactor(currency)
+  if (!Number.isFinite(bet) || bet <= 0 || bet !== roundCurrencyAmount(bet, currency)) {
+    throw new GameError('INVALID_BET', `Некорректная сумма в ${currencyLabel(currency)}`, 400)
+  }
+  const betStars = currencyToStarsAmount(bet, factor)
+  if (betStars < MIN_BET_STARS || betStars > MAX_BET_STARS) {
+    throw new GameError('INVALID_BET', `Ставка должна быть от ${MIN_BET_STARS} до ${MAX_BET_STARS} ⭐`, 400)
+  }
+
+  const mines = makeMines(mineCount, totalCells)
+
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const rows = await tx.$queryRaw<LockedUser[]>`
+        SELECT id, balance, "gramBalance", "cryptoBalance", "isBetaMode" FROM users WHERE id = ${userId} FOR UPDATE
+      `
+      const userRow = rows[0]
+      if (!userRow) {
+        throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+      }
+
+      const active = await tx.minesRound.findFirst({ where: { userId, status: 'active' } })
+      if (active) {
+        throw new GameError('ROUND_ACTIVE', 'У вас уже есть активный раунд игры «Мины»', 409)
+      }
+
+      const currentBalance = balanceForCurrency(userRow, currency)
+      if (!userRow.isBetaMode && currentBalance < bet) {
+        throw new GameError('INSUFFICIENT_FUNDS', 'Недостаточно средств для такой ставки', 400)
+      }
+
+      const newBalance = userRow.isBetaMode ? currentBalance : currentBalance - bet
+      if (!userRow.isBetaMode) {
+        await tx.user.update({ where: { id: userId }, data: balanceUpdate(currency, newBalance) })
+        await logTransaction(
+          userId,
+          'MINES',
+          -bet,
+          `Мины: ставка ${boardDimension}×${boardDimension}, ${mineCount} 💣 (${currencyLabel(currency)})`,
+          tx,
+          currency,
+        )
+      }
+
+      const round = await tx.minesRound.create({
+        data: {
+          userId,
+          status: 'active',
+          currency,
+          bet,
+          betStars,
+          boardDimension,
+          mineCount,
+          mines,
+          revealed: [],
+          multiplier: minesMultiplier(totalCells, mineCount, 0),
+          payout: 0,
+          isBetaMode: userRow.isBetaMode,
+        },
+      })
+
+      return { round, newBalance, isBetaMode: userRow.isBetaMode }
+    },
+    { timeout: 10000 },
+  )
+
+  console.log(
+    `[MINES] start user=${userId} bet=${bet} currency=${currency} board=${boardDimension} mines=${mineCount} id=${result.round.id}`,
+  )
+
+  return toView(result.round as RoundRecord, result.newBalance)
+}
+
+export async function openMinesCell(
+  userId: bigint,
+  roundId: string,
+  cell: number,
+): Promise<MinesRoundView> {
+  const factorCache = new Map<string, number>()
+
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const rows = await tx.$queryRaw<LockedUser[]>`
+        SELECT id, balance, "gramBalance", "cryptoBalance", "isBetaMode" FROM users WHERE id = ${userId} FOR UPDATE
+      `
+      const userRow = rows[0]
+      if (!userRow) {
+        throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+      }
+
+      const round = await tx.minesRound.findFirst({ where: { id: roundId, userId } })
+      if (!round) {
+        throw new GameError('ROUND_NOT_FOUND', 'Раунд не найден', 404)
+      }
+      if (round.status !== 'active') {
+        throw new GameError('ROUND_FINISHED', 'Раунд уже завершён', 409)
+      }
+
+      const totalCells = round.boardDimension * round.boardDimension
+      if (!Number.isInteger(cell) || cell < 0 || cell >= totalCells) {
+        throw new GameError('INVALID_CELL', 'Некорректная клетка', 400)
+      }
+      if (round.revealed.includes(cell)) {
+        throw new GameError('CELL_OPENED', 'Клетка уже открыта', 400)
+      }
+
+      const revealed = [...round.revealed, cell]
+      const currency = round.currency as GameCurrency
+      let factor = factorCache.get(currency)
+      if (factor === undefined) {
+        factor = await getCurrencyFactor(currency)
+        factorCache.set(currency, factor)
+      }
+      const currentBalance = balanceForCurrency(userRow, currency)
+
+      // Мина: раунд проигран, ставка уже списана на старте.
+      if (round.mines.includes(cell)) {
+        const updated = await tx.minesRound.update({
+          where: { id: round.id },
+          data: {
+            status: 'lost',
+            revealed,
+            multiplier: 0,
+            payout: 0,
+            finishedAt: new Date(),
+          },
+        })
+        return { round: updated, newBalance: currentBalance, cashed: false, currency, betStars: round.betStars }
+      }
+
+      const safeOpened = revealed.filter((index) => !round.mines.includes(index)).length
+      const multiplier = minesMultiplier(totalCells, round.mineCount, safeOpened)
+      const allSafeOpened = safeOpened === totalCells - round.mineCount
+      const payoutStars = allSafeOpened ? payoutOf(round.betStars, multiplier) : 0
+      const payout = allSafeOpened ? starsToCurrencyAmount(payoutStars, currency, factor) : 0
+
+      let newBalance = currentBalance
+      if (allSafeOpened && !userRow.isBetaMode) {
+        newBalance = currentBalance + payout
+        await tx.user.update({ where: { id: userId }, data: balanceUpdate(currency, newBalance) })
+        await logTransaction(
+          userId,
+          'MINES',
+          payout,
+          `Выигрыш в «Минах» (${currencyLabel(currency)})`,
+          tx,
+          currency,
+        )
+      }
+
+      const updated = await tx.minesRound.update({
+        where: { id: round.id },
+        data: {
+          status: allSafeOpened ? 'cashed' : 'active',
+          revealed,
+          multiplier,
+          payout: allSafeOpened ? payout : 0,
+          finishedAt: allSafeOpened ? new Date() : null,
+        },
+      })
+
+      return { round: updated, newBalance, cashed: allSafeOpened, currency, betStars: round.betStars }
+    },
+    { timeout: 10000 },
+  )
+
+  if (result.cashed && result.round.isBetaMode === false && result.currency === 'STARS') {
+    processWagering(userId, result.betStars, 'mines', result.round.id).catch(console.error)
+  }
+
+  return toView(result.round as RoundRecord, result.newBalance)
+}
+
+export async function cashoutMines(
+  userId: bigint,
+  roundId: string,
+): Promise<MinesRoundView> {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const rows = await tx.$queryRaw<LockedUser[]>`
+        SELECT id, balance, "gramBalance", "cryptoBalance", "isBetaMode" FROM users WHERE id = ${userId} FOR UPDATE
+      `
+      const userRow = rows[0]
+      if (!userRow) {
+        throw new GameError('USER_NOT_FOUND', 'Пользователь не найден', 404)
+      }
+
+      const round = await tx.minesRound.findFirst({ where: { id: roundId, userId } })
+      if (!round) {
+        throw new GameError('ROUND_NOT_FOUND', 'Раунд не найден', 404)
+      }
+      if (round.status !== 'active') {
+        throw new GameError('ROUND_FINISHED', 'Раунд уже завершён', 409)
+      }
+
+      const currency = round.currency as GameCurrency
+      const totalCells = round.boardDimension * round.boardDimension
+      const safeOpened = round.revealed.filter((index) => !round.mines.includes(index)).length
+      if (safeOpened === 0) {
+        throw new GameError('NOTHING_TO_CASHOUT', 'Откройте хотя бы одну безопасную клетку', 400)
+      }
+
+      const factor = await getCurrencyFactor(currency)
+      const multiplier = minesMultiplier(totalCells, round.mineCount, safeOpened)
+      const payoutStars = payoutOf(round.betStars, multiplier)
+      const payout = starsToCurrencyAmount(payoutStars, currency, factor)
+      const currentBalance = balanceForCurrency(userRow, currency)
+
+      let newBalance = currentBalance
+      if (!userRow.isBetaMode) {
+        newBalance = currentBalance + payout
+        await tx.user.update({ where: { id: userId }, data: balanceUpdate(currency, newBalance) })
+        await logTransaction(
+          userId,
+          'MINES',
+          payout,
+          `Выигрыш в «Минах» (${currencyLabel(currency)})`,
+          tx,
+          currency,
+        )
+      }
+
+      const updated = await tx.minesRound.update({
+        where: { id: round.id },
+        data: {
+          status: 'cashed',
+          multiplier,
+          payout,
+          finishedAt: new Date(),
+        },
+      })
+
+      return { round: updated, newBalance, isBetaMode: round.isBetaMode, currency, betStars: round.betStars }
+    },
+    { timeout: 10000 },
+  )
+
+  if (!result.isBetaMode && result.currency === 'STARS') {
+    processWagering(userId, result.betStars, 'mines', result.round.id).catch(console.error)
+  }
+
+  console.log(`[MINES] cashout user=${userId} id=${roundId} payout=${result.round.payout}`)
+
+  return toView(result.round as RoundRecord, result.newBalance)
+}
+
+export async function getActiveMinesRound(userId: bigint): Promise<MinesRoundView | null> {
+  const round = await prisma.minesRound.findFirst({
+    where: { userId, status: 'active' },
+    orderBy: { createdAt: 'desc' },
+  })
+  if (!round) {
+    return null
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { balance: true, gramBalance: true, cryptoBalance: true },
+  })
+  if (!user) {
+    return null
+  }
+  const currency = round.currency as GameCurrency
+  const totalCells = round.boardDimension * round.boardDimension
+  const safeOpened = round.revealed.filter((index) => !round.mines.includes(index)).length
+  const multiplier = minesMultiplier(totalCells, round.mineCount, safeOpened)
+  const factor = await getCurrencyFactor(currency)
+  const payout = safeOpened > 0
+    ? starsToCurrencyAmount(payoutOf(round.betStars, multiplier), currency, factor)
+    : 0
+
+  return toView(
+    { ...round, multiplier, payout } as RoundRecord,
+    balanceForCurrency(user, currency),
+  )
+}

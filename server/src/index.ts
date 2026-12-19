@@ -16,6 +16,7 @@ import { dailyBonusRoutes } from './routes/dailyBonus.js'
 import { promoRoutes } from './routes/promo.js'
 import { pvpRoutes } from './routes/pvp.js'
 import { upgraderRoutes } from './routes/upgrader.js'
+import { minesRoutes } from './routes/mines.js'
 import { dropsRoutes } from './routes/drops.js'
 import { depositRoutes } from './routes/deposit.js'
 import { telegramRoutes } from './routes/telegram.js'
@@ -186,6 +187,7 @@ await fastify.register(dailyBonusRoutes)
 await fastify.register(promoRoutes)
 await fastify.register(pvpRoutes)
 await fastify.register(upgraderRoutes)
+await fastify.register(minesRoutes)
 await fastify.register(dropsRoutes)
 await fastify.register(depositRoutes)
 await fastify.register(telegramRoutes)

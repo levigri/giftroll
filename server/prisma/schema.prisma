@@ -60,6 +60,7 @@ model User {
   tasks        UserTask[]
   promoCodeRedemptions PromoCodeRedemption[]
   upgraderAttempts UpgraderAttempt[]
+  minesRounds  MinesRound[]
   winterEventProgress WinterEventProgress?
   winterEventLedger WinterEventLedger[]
   winterSnowflakeGifts WinterSnowflakeGift[]
@@ -180,6 +181,30 @@ model UpgraderAttempt {
 
   @@index([userId, createdAt])
   @@map("upgrader_attempts")
+}
+
+// Раунды игры «Мины»: поле с минами генерируется на сервере, ставка списывается сразу.
+model MinesRound {
+  id             String    @id @default(cuid())
+  userId         BigInt
+  status         String // 'active' | 'lost' | 'cashed'
+  currency       String    @default("STARS")
+  bet            Float
+  betStars       Float
+  boardDimension Int
+  mineCount      Int
+  mines          Int[]
+  revealed       Int[]     @default([])
+  multiplier     Float     @default(1)
+  payout         Float     @default(0)
+  isBetaMode     Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("mines_rounds")
 }
 
 model InventoryItem {

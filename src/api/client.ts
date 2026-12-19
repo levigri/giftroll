@@ -13,6 +13,7 @@ import type {
   GameCurrency,
   InventoryItem,
   MeResponse,
+  MinesRoundView,
   MonthlyStoryCaseState,
   MultiCaseOpenResponse,
   OpenCaseResponse,
@@ -354,6 +355,42 @@ export async function upgraderUpgrade(
     method: 'POST',
     body: JSON.stringify({ nftIds, starsBet, chance, targetNftId, currency }),
   })
+}
+
+/* ---------- «Мины» ---------- */
+
+/** Начать раунд «Мины»: ставка списывается сразу, поле генерирует сервер. */
+export async function minesStart(
+  bet: number,
+  boardDimension: number,
+  mineCount: number,
+  currency: GameCurrency = 'STARS',
+): Promise<MinesRoundView> {
+  return request<MinesRoundView>('/api/mines/start', {
+    method: 'POST',
+    body: JSON.stringify({ bet, boardDimension, mineCount, currency }),
+  })
+}
+
+/** Открыть клетку в активном раунде. */
+export async function minesOpen(roundId: string, cell: number): Promise<MinesRoundView> {
+  return request<MinesRoundView>('/api/mines/open', {
+    method: 'POST',
+    body: JSON.stringify({ roundId, cell }),
+  })
+}
+
+/** Забрать выигрыш в активном раунде. */
+export async function minesCashout(roundId: string): Promise<MinesRoundView> {
+  return request<MinesRoundView>('/api/mines/cashout', {
+    method: 'POST',
+    body: JSON.stringify({ roundId }),
+  })
+}
+
+/** Незавершённый раунд игрока (если есть). */
+export async function minesGetActive(): Promise<{ round: MinesRoundView | null }> {
+  return request<{ round: MinesRoundView | null }>('/api/mines/active')
 }
 
 /* ---------- Пополнение баланса ---------- */

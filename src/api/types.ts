@@ -501,6 +501,26 @@ export interface UpgraderResult {
   remainingStars: number
 }
 
+/* ---------- «Мины» ---------- */
+
+export type MinesRoundStatus = 'active' | 'lost' | 'cashed'
+
+export interface MinesRoundView {
+  id: string
+  status: MinesRoundStatus
+  currency: GameCurrency
+  bet: number
+  boardDimension: number
+  mineCount: number
+  revealed: number[]
+  /** Позиции мин: только у завершённого раунда. */
+  mines: number[] | null
+  multiplier: number
+  /** Текущий выигрыш при кэшауте (в валюте раунда). */
+  payout: number
+  newBalance: number
+}
+
 /* ---------- PvP «Рулетка на толпу» ---------- */
 
 export type PvpRoundStatus = 'open' | 'spinning' | 'finished'
@@ -557,7 +577,7 @@ export interface PvpHistoryEntry {
 /** Строка истории операций: amount > 0 — доход, < 0 — расход. */
 export interface TransactionEntry {
   id: string
-  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD' | 'WINTER_TOURNAMENT'
+  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'MINES' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD' | 'WINTER_TOURNAMENT'
   amount: number
   currency: GameCurrency
   details: string | null

@@ -173,7 +173,18 @@ export default function GamesPage({
           />
         )}
 
-        {game === 'mines' && <MinesPage />}
+        {game === 'mines' && (
+          <MinesPage
+            balance={balance}
+            currency={gameCurrency}
+            conversionFactor={conversionFactor}
+            isBetaMode={me?.isBetaMode ?? false}
+            onRefreshMe={onRefreshMe}
+            onBalanceChange={(newBalance) => onBalanceChange(gameCurrency, newBalance)}
+            onCurrencyChange={onCurrencyChange}
+            onCurrencyLockChange={onCurrencyLockChange}
+          />
+        )}
       </div>
     </div>
   )

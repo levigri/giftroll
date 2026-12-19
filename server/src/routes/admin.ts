@@ -24,6 +24,7 @@ function creditSourceLabel(type: string, details: string | null): string {
     case 'REFERRAL': return 'Реферальный бонус'
     case 'PVP_WIN': return 'Победа в PvP'
     case 'UPGRADE': return 'Выигрыш в апгрейдере'
+    case 'MINES': return 'Игра «Мины»'
     case 'WINTER_TOURNAMENT': return 'Награда турнира'
     case 'SELL_NFT': return 'Продажа NFT'
     default: return type

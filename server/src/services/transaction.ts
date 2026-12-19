@@ -10,6 +10,7 @@ export type TransactionType =
   | 'DEPOSIT'
   | 'CASE_OPEN'
   | 'UPGRADE'
+  | 'MINES'
   | 'PVP_BET'
   | 'PVP_WIN'
   | 'SELL_NFT'
