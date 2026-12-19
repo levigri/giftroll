@@ -16,10 +16,8 @@ export interface NicknameTaskState {
 }
 
 export function nicknameRewardForLevel(level: number): number {
-  if (level >= 10) return 30
-  if (level >= 5) return 20
-  if (level >= 1) return 5
-  return 3
+  if (level >= 1) return 3
+  return 1
 }
 
 function stateFromProgress(
@@ -47,7 +45,8 @@ function stateFromProgress(
     verificationUnavailable,
     streak: progress.streakDays,
     telegramLevel: progress.telegramLevel,
-    reward: progress.pendingReward ?? nicknameRewardForLevel(progress.telegramLevel ?? 0),
+    // pendingReward can contain an older, higher amount from before the reward change.
+    reward: nicknameRewardForLevel(progress.telegramLevel ?? 0),
     canClaim,
     nextRewardAt: progress.nextRewardAt?.toISOString() ?? null,
     rewardExpiresAt: progress.rewardExpiresAt?.toISOString() ?? null,

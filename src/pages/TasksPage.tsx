@@ -168,7 +168,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </button>
                   )}
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
-                    <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 30 ⭐' : `+${task.reward} ⭐`}
+                    <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 3 ⭐' : `+${task.reward} ⭐`}
                   </div>
 
                   {task.progressTarget !== undefined && !task.completed && (
@@ -266,10 +266,8 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
               <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
                 <p className="mb-2 mt-0 font-extrabold text-white">Награда за проверку</p>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 0 <b className="float-right text-[#FFD700]">3 ⭐</b></div>
-                  <div className="rounded-xl bg-white/[0.04] p-2">Уровни 1–4 <b className="float-right text-[#FFD700]">5 ⭐</b></div>
-                  <div className="rounded-xl bg-white/[0.04] p-2">Уровни 5–9 <b className="float-right text-[#FFD700]">20 ⭐</b></div>
-                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 10+ <b className="float-right text-[#FFD700]">30 ⭐</b></div>
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 0 <b className="float-right text-[#FFD700]">1 ⭐</b></div>
+                  <div className="rounded-xl bg-white/[0.04] p-2">Уровень 1+ <b className="float-right text-[#FFD700]">3 ⭐</b></div>
                 </div>
                 <p className="mb-0 mt-2 text-[11px] text-gray-500">Уровень определяется рейтингом Telegram Stars.</p>
               </div>

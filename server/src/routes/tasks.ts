@@ -196,7 +196,9 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
               throw new GameError('TASK_NOT_COMPLETED', 'Окно получения награды закрыто. Проверь профиль ещё раз.', 403)
             }
 
-            const reward = progress.pendingReward
+            // Recalculate from the current Telegram rating so a stale pendingReward
+            // cannot pay the old, higher amount after the reward rules change.
+            const reward = nicknameRewardForLevel(progress.telegramLevel ?? 0)
             await tx.nicknameTaskProgress.update({
               where: { userId: user.id },
               data: {

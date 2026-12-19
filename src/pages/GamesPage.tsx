@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { ChevronRight, Gauge, Package, Snowflake, Swords } from 'lucide-react'
+import { Bomb, ChevronRight, Gauge, Package, Snowflake, Swords } from 'lucide-react'
 import type { CaseItem, GameCurrency, MeResponse, PromoOpenResponse } from '../api/types'
 import CasesPage from './CasesPage'
 import UpgraderPage from './UpgraderPage'
 import PvpPage from './PvpPage'
+import MinesPage from './MinesPage'
 import { tapFeedback } from '../telegram'
 
-export type GamesTab = 'cases' | 'upgrader' | 'pvp'
+export type GamesTab = 'cases' | 'upgrader' | 'pvp' | 'mines'
 
 const GAME_TABS: { id: GamesTab; icon: typeof Package; label: string }[] = [
   { id: 'cases', icon: Package, label: 'Кейсы' },
   { id: 'upgrader', icon: Gauge, label: 'Апгрейдер' },
   { id: 'pvp', icon: Swords, label: 'PvP' },
+  { id: 'mines', icon: Bomb, label: 'Мины' },
 ]
 
 export interface GamesPageProps {
@@ -94,7 +96,7 @@ export default function GamesPage({
         </button>
       )}
       <div
-        className="grid grid-cols-3 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1 backdrop-blur-md"
+        className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1 backdrop-blur-md"
         role="tablist"
         aria-label="Игры"
       >
@@ -170,6 +172,8 @@ export default function GamesPage({
             isBetaMode={me?.isBetaMode ?? false}
           />
         )}
+
+        {game === 'mines' && <MinesPage />}
       </div>
     </div>
   )
