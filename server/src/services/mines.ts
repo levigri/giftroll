@@ -14,8 +14,10 @@ import {
 } from '../utils/gameCurrency.js'
 
 /**
- * «Мины»: поле N×N со скрытыми минами. Позиции мин генерируются на сервере.
- * Множитель = 0.95 / вероятность выжить, матожидание 95% от ставки.
+ * «Мины»: поле N×N. Позиции мин не задаются заранее: при каждом открытии клетки
+ * сервер случайно решает, мина это или пусто, по текущим шансам
+ * (оставшиеся мины / оставшиеся клетки). Чем больше клеток открыто, тем меньше
+ * шанс на пустую клетку. Множитель = 0.95 / вероятность выжить, матожидание 95%.
  */
 
 export const MIN_BOARD_DIMENSION = 3
@@ -53,14 +55,6 @@ export function minesMultiplier(totalCells: number, mineCount: number, safeOpene
     survivalChance *= (totalCells - mineCount - opened) / (totalCells - opened)
   }
   return PAYOUT_PERCENT / 100 / survivalChance
-}
-
-function makeMines(count: number, totalCells: number): number[] {
-  const positions = new Set<number>()
-  while (positions.size < count) {
-    positions.add(Math.floor(Math.random() * totalCells))
-  }
-  return [...positions]
 }
 
 function payoutOf(betStars: number, multiplier: number): number {
@@ -140,8 +134,6 @@ export async function startMinesRound(
     throw new GameError('INVALID_BET', `Ставка должна быть от ${MIN_BET_STARS} до ${MAX_BET_STARS} ⭐`, 400)
   }
 
-  const mines = makeMines(mineCount, totalCells)
-
   const result = await prisma.$transaction(
     async (tx) => {
       const rows = await tx.$queryRaw<LockedUser[]>`
@@ -184,7 +176,8 @@ export async function startMinesRound(
           betStars,
           boardDimension,
           mineCount,
-          mines,
+          // Мины не задаются заранее: в массиве только найденные мины.
+          mines: [],
           revealed: [],
           multiplier: minesMultiplier(totalCells, mineCount, 0),
           payout: 0,
@@ -209,8 +202,6 @@ export async function openMinesCell(
   roundId: string,
   cell: number,
 ): Promise<MinesRoundView> {
-  const factorCache = new Map<string, number>()
-
   const result = await prisma.$transaction(
     async (tx) => {
       const rows = await tx.$queryRaw<LockedUser[]>`
@@ -239,20 +230,22 @@ export async function openMinesCell(
 
       const revealed = [...round.revealed, cell]
       const currency = round.currency as GameCurrency
-      let factor = factorCache.get(currency)
-      if (factor === undefined) {
-        factor = await getCurrencyFactor(currency)
-        factorCache.set(currency, factor)
-      }
+      const factor = await getCurrencyFactor(currency)
       const currentBalance = balanceForCurrency(userRow, currency)
 
+      // Шанс мины в этой клетке: оставшиеся мины / оставшиеся клетки.
+      const remainingCells = totalCells - round.revealed.length
+      const remainingMines = round.mineCount - round.mines.length
+      const isMine = remainingMines > 0 && Math.random() < remainingMines / remainingCells
+
       // Мина: раунд проигран, ставка уже списана на старте.
-      if (round.mines.includes(cell)) {
+      if (isMine) {
         const updated = await tx.minesRound.update({
           where: { id: round.id },
           data: {
             status: 'lost',
             revealed,
+            mines: [...round.mines, cell],
             multiplier: 0,
             payout: 0,
             finishedAt: new Date(),
@@ -261,7 +254,7 @@ export async function openMinesCell(
         return { round: updated, newBalance: currentBalance, cashed: false, currency, betStars: round.betStars }
       }
 
-      const safeOpened = revealed.filter((index) => !round.mines.includes(index)).length
+      const safeOpened = revealed.length - round.mines.length
       const multiplier = minesMultiplier(totalCells, round.mineCount, safeOpened)
       const allSafeOpened = safeOpened === totalCells - round.mineCount
       const payoutStars = allSafeOpened ? payoutOf(round.betStars, multiplier) : 0

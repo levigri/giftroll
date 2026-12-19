@@ -24,14 +24,6 @@ const DEFAULT_BET_BY_CURRENCY: Record<GameCurrency, number> = {
 type PlayMode = 'real' | 'demo'
 type DemoRoundState = 'idle' | 'playing' | 'hit' | 'cleared' | 'stopped'
 
-function makeMinePositions(count: number, totalCells: number): Set<number> {
-  const positions = new Set<number>()
-  while (positions.size < count) {
-    positions.add(Math.floor(Math.random() * totalCells))
-  }
-  return positions
-}
-
 function getMultiplier(totalCells: number, mineCount: number, safeOpens: number): number {
   if (safeOpens <= 0) return RETURN_FACTOR
   let survivalChance = 1
@@ -76,8 +68,9 @@ export default function MinesPage({
   const [boardDimension, setBoardDimension] = useState<number>(5)
   const [mineCount, setMineCount] = useState<number>(5)
 
-  // Демо-режим: полностью локальный, без баланса.
-  const [demoMinePositions, setDemoMinePositions] = useState<Set<number>>(() => new Set())
+  // Демо-режим: полностью локальный, без баланса. Мины не заданы заранее —
+  // в demoMines только уже найденные мины, остальное решает случай при клике.
+  const [demoMines, setDemoMines] = useState<Set<number>>(() => new Set())
   const [demoRevealed, setDemoRevealed] = useState<Set<number>>(() => new Set())
   const [demoState, setDemoState] = useState<DemoRoundState>('idle')
 
@@ -105,7 +98,7 @@ export default function MinesPage({
         ? realRound.revealed.length
         : realRound.revealed.filter((index) => !(realRound.mines ?? []).includes(index)).length
       : 0
-    : [...demoRevealed].filter((index) => !demoMinePositions.has(index)).length
+    : demoRevealed.size - demoMines.size
 
   const featuredStep = isPlaying
     ? Math.min(safeOpened + 1, maxSafeOpens)
@@ -166,7 +159,7 @@ export default function MinesPage({
   }, [currency, mode, realStatus])
 
   const resetDemo = () => {
-    setDemoMinePositions(new Set())
+    setDemoMines(new Set())
     setDemoRevealed(new Set())
     setDemoState('idle')
   }
@@ -220,7 +213,7 @@ export default function MinesPage({
   const startRound = async () => {
     tapFeedback('medium')
     if (mode === 'demo') {
-      setDemoMinePositions(makeMinePositions(mineCount, totalCells))
+      setDemoMines(new Set())
       setDemoRevealed(new Set())
       setDemoState('playing')
       return
@@ -292,7 +285,12 @@ export default function MinesPage({
     setDemoRevealed(nextRevealed)
     tapFeedback('light')
 
-    if (demoMinePositions.has(index)) {
+    const remainingCells = totalCells - demoRevealed.size
+    const remainingMines = mineCount - demoMines.size
+    if (remainingMines > 0 && Math.random() < remainingMines / remainingCells) {
+      const nextMines = new Set(demoMines)
+      nextMines.add(index)
+      setDemoMines(nextMines)
       setDemoState('hit')
       tapFeedback('rigid')
       return
@@ -331,7 +329,12 @@ export default function MinesPage({
     : demoRevealed
   const mineCells: Set<number> = mode === 'real'
     ? new Set(realRound?.mines ?? [])
-    : demoMinePositions
+    : demoMines
+
+  // Шанс, что следующая клетка пустая: падает с каждой открытой клеткой.
+  const safeChancePercent = Math.floor(
+    ((totalCells - mineCount - safeOpened) / Math.max(1, totalCells - safeOpened)) * 100,
+  )
 
   let statusText = mode === 'real'
     ? 'Сделай ставку и начни раунд.'
@@ -449,6 +452,11 @@ export default function MinesPage({
           {formatMultiplier(featuredMultiplier)}<span className="ml-1 text-2xl text-gray-300">×</span>
         </p>
         <p className="mb-0 mt-1 text-xs font-bold text-gray-500">{safeOpened} / {maxSafeOpens} безопасных</p>
+        {!isFinished && (
+          <p className="mb-0 mt-1 text-xs font-bold text-emerald-200/80">
+            Шанс пустой клетки: {safeChancePercent}%
+          </p>
+        )}
         {isRealPlaying && safeOpened >= 1 && (
           <p className="mb-0 mt-1 text-xs font-extrabold text-emerald-300">
             Выигрыш сейчас: {formatCurrency(currentPayout, activeCurrency)}
