@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Bomb, RotateCcw } from 'lucide-react'
+import { Bomb, Minus, Plus, RotateCcw } from 'lucide-react'
 import { tapFeedback } from '../telegram'
 
-const BOARD_DIMENSIONS = [3, 4, 5, 6] as const
+const BOARD_DIMENSIONS = [3, 4, 5, 6, 7, 8] as const
+const DEMO_RETURN_FACTOR = 0.95
 
 type RoundState = 'idle' | 'playing' | 'hit' | 'cleared' | 'stopped'
 
@@ -19,7 +20,7 @@ function getMultiplier(totalCells: number, mineCount: number, safeOpens: number)
   for (let opened = 0; opened < safeOpens; opened += 1) {
     survivalChance *= (totalCells - mineCount - opened) / (totalCells - opened)
   }
-  return 1 / survivalChance
+  return DEMO_RETURN_FACTOR / survivalChance
 }
 
 function formatMultiplier(value: number): string {
@@ -34,12 +35,17 @@ export default function MinesPage() {
   const [roundState, setRoundState] = useState<RoundState>('idle')
 
   const totalCells = boardDimension * boardDimension
+  const maxSafeOpens = totalCells - mineCount
   const safeOpened = [...revealed].filter((index) => !minePositions.has(index)).length
-  const currentMultiplier = getMultiplier(totalCells, mineCount, safeOpened)
-  const nextMultiplier = safeOpened < totalCells - mineCount
-    ? getMultiplier(totalCells, mineCount, safeOpened + 1)
-    : currentMultiplier
+  const featuredStep = roundState === 'playing'
+    ? Math.min(safeOpened + 1, maxSafeOpens)
+    : Math.max(1, Math.min(safeOpened, maxSafeOpens))
+  const featuredMultiplier = getMultiplier(totalCells, mineCount, featuredStep)
   const isFinished = roundState === 'hit' || roundState === 'cleared' || roundState === 'stopped'
+  const ladderLength = Math.min(6, maxSafeOpens)
+  const featuredLabel = roundState === 'playing'
+    ? safeOpened > 0 ? 'СЛЕДУЮЩАЯ КЛЕТКА ДАЁТ' : 'ПЕРВАЯ КЛЕТКА ДАЁТ'
+    : 'ДЕМО-КОЭФФИЦИЕНТ'
 
   const resetRound = () => {
     setMinePositions(new Set())
@@ -53,8 +59,8 @@ export default function MinesPage() {
     resetRound()
   }
 
-  const chooseMineCount = (count: number) => {
-    setMineCount(count)
+  const changeMineCount = (amount: number) => {
+    setMineCount((current) => Math.max(1, Math.min(totalCells - 1, current + amount)))
     resetRound()
   }
 
@@ -79,80 +85,38 @@ export default function MinesPage() {
       return
     }
 
-    const nextSafeOpened = safeOpened + 1
-    if (nextSafeOpened === totalCells - mineCount) {
-      setRoundState('cleared')
-    }
+    if (safeOpened + 1 === maxSafeOpens) setRoundState('cleared')
   }
 
-  let statusText = 'Настрой поле и нажми «Начать демо-раунд».'
-  if (roundState === 'playing') statusText = `Безопасных клеток открыто: ${safeOpened}`
+  let statusText = 'Настрой поле и начни демо-раунд.'
+  if (roundState === 'playing') statusText = `Открыто безопасных клеток: ${safeOpened}`
   if (roundState === 'hit') statusText = '💣 Мина! Демо-раунд завершён.'
   if (roundState === 'cleared') statusText = '✨ Все безопасные клетки открыты!'
   if (roundState === 'stopped') statusText = 'Демо-раунд завершён.'
 
   return (
-    <section className="glass-card rounded-3xl border border-white/10 p-4">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <div className="mb-1 flex items-center gap-2">
-            <Bomb size={18} className="text-violet-300" />
-            <h2 className="m-0 text-lg font-extrabold text-white">Мины</h2>
-          </div>
-          <p className="m-0 text-xs text-gray-400">Бесплатный демо-режим</p>
-        </div>
-        <span className="rounded-full border border-violet-300/20 bg-violet-300/10 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-violet-200">
+    <section className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/10 bg-[radial-gradient(ellipse_at_50%_45%,rgba(12,50,31,.38),transparent_65%),linear-gradient(160deg,#090e0c,#080b0a_65%,#0d1510)] p-4 shadow-[0_16px_40px_rgba(0,0,0,.28)]">
+      <span aria-hidden="true" className="pointer-events-none absolute left-[14%] top-[22%] text-xs text-emerald-300/15">❄</span>
+      <span aria-hidden="true" className="pointer-events-none absolute right-[16%] top-[38%] text-sm text-emerald-300/20">❄</span>
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-[30%] left-[8%] text-sm text-emerald-300/15">❄</span>
+
+      <header className="relative mb-5 flex items-center justify-between">
+        <h2 className="m-0 text-lg font-extrabold text-white">Мины</h2>
+        <span className="rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-200">
           Демо
         </span>
-      </div>
+      </header>
 
-      <div className="mb-3 rounded-2xl border border-white/10 bg-black/20 p-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="m-0 text-xs font-bold text-gray-300">Размер поля</p>
-          <span className="text-[11px] font-extrabold text-gray-400">{totalCells} ячеек</span>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {BOARD_DIMENSIONS.map((dimension) => (
-            <button
-              key={dimension}
-              type="button"
-              disabled={roundState === 'playing'}
-              onClick={() => chooseBoard(dimension)}
-              className={`rounded-xl border px-2 py-2 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                boardDimension === dimension
-                  ? 'border-violet-300/50 bg-violet-400/20 text-white'
-                  : 'border-white/10 bg-white/[0.04] text-gray-400'
-              }`}
-            >
-              {dimension}×{dimension}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-4 rounded-2xl border border-white/10 bg-black/20 p-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="m-0 text-xs font-bold text-gray-300">Количество мин</p>
-          <span className="text-sm font-extrabold text-violet-200">{mineCount}</span>
-        </div>
-        <input
-          aria-label="Количество мин"
-          type="range"
-          min={1}
-          max={totalCells - 1}
-          value={mineCount}
-          disabled={roundState === 'playing'}
-          onChange={(event) => chooseMineCount(Number(event.target.value))}
-          className="w-full accent-violet-400 disabled:opacity-50"
-        />
-        <div className="mt-1 flex justify-between text-[10px] text-gray-500">
-          <span>1 мина</span>
-          <span>{totalCells - 1} мин</span>
-        </div>
+      <div className="relative mb-4 text-center">
+        <p className="mb-0 mt-0 text-[10px] font-bold uppercase tracking-[.2em] text-gray-500">{featuredLabel}</p>
+        <p className="mb-0 mt-0 text-4xl font-black leading-none tracking-tight text-white">
+          {formatMultiplier(featuredMultiplier)}<span className="ml-1 text-2xl text-gray-300">×</span>
+        </p>
+        <p className="mb-0 mt-1 text-xs font-bold text-gray-500">{safeOpened} / {maxSafeOpens} безопасных</p>
       </div>
 
       <div
-        className="mb-4 grid gap-2"
+        className="relative mx-auto mb-4 grid w-full max-w-[340px] gap-1.5 rounded-2xl border border-emerald-100/10 bg-black/25 p-2.5 shadow-[inset_0_0_24px_rgba(0,0,0,.35)]"
         style={{ gridTemplateColumns: `repeat(${boardDimension}, minmax(0, 1fr))` }}
         role="group"
         aria-label={`Поле демо-игры ${boardDimension} на ${boardDimension}`}
@@ -170,46 +134,101 @@ export default function MinesPage() {
               aria-label={showMine ? `Мина, клетка ${index + 1}` : `Клетка ${index + 1}`}
               disabled={roundState !== 'playing' || isRevealed}
               onClick={() => handleTileClick(index)}
-              className={`aspect-square rounded-xl border text-lg font-extrabold transition active:scale-95 disabled:cursor-default ${
+              className={`aspect-square min-w-0 rounded-lg border text-sm font-extrabold transition active:scale-95 disabled:cursor-default sm:rounded-xl sm:text-lg ${
                 showMine
                   ? 'border-rose-400/30 bg-rose-500/20 text-rose-200'
                   : showSafe
-                    ? 'border-emerald-300/25 bg-emerald-400/15 text-emerald-200'
-                    : 'border-white/10 bg-white/[0.05] text-gray-500 hover:border-violet-300/30 hover:bg-violet-300/10'
+                    ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,.16)]'
+                    : 'border-white/[0.07] bg-white/[0.035] text-gray-700 hover:border-emerald-300/25 hover:bg-emerald-300/[0.06]'
               }`}
             >
-              {showMine ? '💣' : showSafe ? '✦' : '·'}
+              {showMine ? '💣' : showSafe ? '◆' : '·'}
             </button>
           )
         })}
       </div>
 
-      <div className="mb-3 grid grid-cols-2 gap-2">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-center">
-          <p className="mb-1 mt-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Текущий x</p>
-          <p className="m-0 text-lg font-extrabold text-white">x{formatMultiplier(currentMultiplier)}</p>
+      <div className="relative mb-3 rounded-2xl border border-white/[0.08] bg-black/25 p-2.5">
+        <p className="mb-2 mt-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Размер поля</p>
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          {BOARD_DIMENSIONS.map((dimension) => (
+            <button
+              key={dimension}
+              type="button"
+              disabled={roundState === 'playing'}
+              onClick={() => chooseBoard(dimension)}
+              className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                boardDimension === dimension
+                  ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
+                  : 'border-white/10 bg-white/[0.04] text-gray-400'
+              }`}
+            >
+              {dimension}×{dimension}
+            </button>
+          ))}
         </div>
-        <div className="rounded-2xl border border-violet-300/15 bg-violet-300/[0.06] p-3 text-center">
-          <p className="mb-1 mt-0 text-[10px] font-bold uppercase tracking-wide text-violet-200/60">После безопасной клетки</p>
-          <p className="m-0 text-lg font-extrabold text-violet-200">x{formatMultiplier(nextMultiplier)}</p>
+
+        <div className="mt-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Уменьшить число мин"
+            disabled={roundState === 'playing' || mineCount <= 1}
+            onClick={() => changeMineCount(-1)}
+            className="flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-gray-200 disabled:opacity-35"
+          >
+            <Minus size={16} />
+          </button>
+          <div className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/[0.035] text-sm font-extrabold text-white">
+            {mineCount}<span className="text-base">💣</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Увеличить число мин"
+            disabled={roundState === 'playing' || mineCount >= totalCells - 1}
+            onClick={() => changeMineCount(1)}
+            className="flex h-9 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-gray-200 disabled:opacity-35"
+          >
+            <Plus size={16} />
+          </button>
+          <span className="ml-1 shrink-0 text-[10px] text-gray-500">макс. {totalCells - 1}</span>
         </div>
       </div>
 
-      <p className="mb-3 mt-0 min-h-5 text-center text-sm font-bold text-gray-200" aria-live="polite">
+      <div className="relative mb-3 flex gap-1.5 overflow-x-auto pb-1" aria-label="Коэффициенты демо-раунда">
+        {Array.from({ length: ladderLength }, (_, index) => {
+          const step = index + 1
+          const active = roundState === 'playing' && step === safeOpened + 1
+          return (
+            <div
+              key={step}
+              className={`min-w-[54px] shrink-0 rounded-xl border px-2 py-1.5 text-center ${
+                active
+                  ? 'border-emerald-300/60 bg-emerald-300/15 text-emerald-100 shadow-[0_0_12px_rgba(52,211,153,.15)]'
+                  : 'border-white/[0.08] bg-white/[0.035] text-gray-300'
+              }`}
+            >
+              <p className="m-0 text-[11px] font-extrabold">{formatMultiplier(getMultiplier(totalCells, mineCount, step))}×</p>
+              <p className="m-0 text-[9px] text-gray-500">{step} кл.</p>
+            </div>
+          )
+        })}
+      </div>
+
+      <p className="relative mb-3 mt-0 min-h-5 text-center text-xs font-bold text-gray-200" aria-live="polite">
         {statusText}
       </p>
 
       <button
         type="button"
         onClick={roundState === 'playing' ? () => setRoundState('stopped') : startRound}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-sm font-extrabold text-white shadow-[0_8px_24px_rgba(139,92,246,.2)] transition active:scale-[.98]"
+        className="relative flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-4 py-3 text-sm font-extrabold text-[#06130b] shadow-[0_8px_24px_rgba(16,185,129,.16)] transition active:scale-[.98]"
       >
         {roundState === 'playing' ? <RotateCcw size={16} /> : <Bomb size={16} />}
         {roundState === 'playing' ? 'Завершить демо-раунд' : isFinished ? 'Играть ещё раз' : 'Начать демо-раунд'}
       </button>
 
-      <p className="mb-0 mt-3 text-center text-[10px] leading-relaxed text-gray-500">
-        Коэффициент растёт по мере открытия безопасных клеток. Это демо: ставки, баланс и призы не используются.
+      <p className="relative mb-0 mt-3 text-center text-[10px] leading-relaxed text-gray-500">
+        Коэффициенты рассчитаны с демо-возвратом 95%. Баланс и призы не используются.
       </p>
     </section>
   )
