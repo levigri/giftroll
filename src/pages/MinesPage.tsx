@@ -273,10 +273,6 @@ export default function MinesPage({
   const revealedCells: Set<number> = new Set(realRound?.revealed ?? [])
   const mineCells: Set<number> = new Set(realRound?.mines ?? [])
 
-  // Шанс, что следующая клетка пустая: падает с каждой открытой клеткой.
-  const safeChancePercent = Math.floor(getSafeChance(totalCells, mineCount, safeOpened) * 100)
-  const stepDecayPercent = Math.round(getStepDecay(totalCells, mineCount) * 100)
-
   let statusText = 'Сделай ставку и начни раунд.'
   if (isPlaying) {
     statusText = `Открыто безопасных клеток: ${safeOpened}`
@@ -349,14 +345,6 @@ export default function MinesPage({
           {formatMultiplier(featuredMultiplier)}<span className="ml-1 text-2xl text-gray-300">×</span>
         </p>
         <p className="mb-0 mt-1 text-xs font-bold text-gray-500">{safeOpened} / {maxSafeOpens} безопасных</p>
-        {!isFinished && (
-          <p className="mb-0 mt-1 text-xs font-bold text-emerald-200/80">
-            Шанс пустой клетки: {safeChancePercent}%
-            <span className="block text-[10px] font-semibold text-gray-500">
-              Каждая открытая клетка снижает шанс ещё на {stepDecayPercent}% (зависит от числа мин)
-            </span>
-          </p>
-        )}
         {isPlaying && safeOpened >= 1 && (
           <p className="mb-0 mt-1 text-xs font-extrabold text-emerald-300">
             Выигрыш сейчас: {formatCurrency(currentPayout, activeCurrency)}
