@@ -17,9 +17,15 @@ import {
 
 /**
  * «Мины»: поле N×N. Позиции мин не задаются заранее: при каждом открытии клетки
- * сервер случайно решает, мина это или пусто, по текущим шансам
- * (оставшиеся мины / оставшиеся клетки). Чем больше клеток открыто, тем меньше
- * шанс на пустую клетку. Множитель = 0.95 / вероятность выжить, матожидание 95%.
+ * сервер случайно решает, мина это или пусто по текущему шансу.
+ *
+ * Шанс пустой клетки при k уже открытых безопасных клетках:
+ *   natural(k) = (N - M - k) / (N - k)   — обычный риск мин
+ *   factor(k)  = max(0.01, 1 - 0.25 * (M / N)) ^ k  — доп. давление
+ *   p(k)       = max(0.01, natural(k) * factor(k))
+ * где N — число клеток, M — число мин. Чем больше мин, тем ниже шанс и тем
+ * сильнее он падает с каждой открытой клеткой. Множитель = 0.95 / Π p(k),
+ * поэтому возврат всегда 95% при любых настройках.
  */
 
 export const MIN_BOARD_DIMENSION = 3
@@ -28,9 +34,10 @@ export const MIN_MINE_COUNT = 1
 export const MIN_BET_STARS = 10
 export const MAX_BET_STARS = 25_000
 export const PAYOUT_PERCENT = 95
-/** Дополнительное уменьшение шанса пустой клетки: 5 процентных пунктов за каждую открытую клетку. */
-export const CELL_CHANCE_DECAY = 0.05
+/** Доля от доли мин: при 5 минах из 25 шанс падает на 5% за клетку, при 10 из 25 — на 10%. */
+export const CELL_CHANCE_DECAY = 0.25
 const MIN_SAFE_CHANCE = 0.01
+const MIN_STEP_FACTOR = 0.01
 
 export type MinesRoundStatus = 'active' | 'lost' | 'cashed'
 
@@ -51,10 +58,17 @@ export interface MinesRoundView {
   newBalance: number
 }
 
+/** Относительное уменьшение шанса за одну открытую клетку (0.05 = −5%). */
+export function minesStepDecay(totalCells: number, mineCount: number): number {
+  return Math.min(1 - MIN_STEP_FACTOR, CELL_CHANCE_DECAY * (mineCount / totalCells))
+}
+
 /** Шанс, что следующая клетка пустая, если уже открыто safeOpened безопасных клеток. */
 export function minesSafeChance(totalCells: number, mineCount: number, safeOpened: number): number {
   const natural = (totalCells - mineCount - safeOpened) / (totalCells - safeOpened)
-  return Math.max(MIN_SAFE_CHANCE, natural - CELL_CHANCE_DECAY * safeOpened)
+  if (natural <= 0) return 0
+  const stepFactor = 1 - minesStepDecay(totalCells, mineCount)
+  return Math.max(MIN_SAFE_CHANCE, natural * Math.pow(stepFactor, safeOpened))
 }
 
 export function minesMultiplier(totalCells: number, mineCount: number, safeOpened: number): number {
@@ -305,7 +319,7 @@ export async function openMinesCell(
       const factor = await getCurrencyFactor(currency)
       const currentBalance = balanceForCurrency(userRow, currency)
 
-      // Шанс пустой клетки падает на 5 п.п. за каждую открытую клетку (видно в UI).
+      // Шанс пустой клетки падает с каждой открытой клеткой тем сильнее, чем больше мин.
       const safeOpenedBefore = round.revealed.filter((index) => !round.mines.includes(index)).length
       const remainingMines = round.mineCount - round.mines.length
       const isMine = remainingMines > 0

@@ -21,13 +21,19 @@ const DEFAULT_BET_BY_CURRENCY: Record<GameCurrency, number> = {
   CRYPTO: 1,
 }
 
-/** Дополнительное уменьшение шанса пустой клетки: 5 п.п. за каждую открытую клетку. */
-const CELL_CHANCE_DECAY = 0.05
+/** Та же формула, что на сервере: больше мин — ниже шанс и быстрее его падение. */
+const CELL_CHANCE_DECAY = 0.25
 const MIN_SAFE_CHANCE = 0.01
+
+function getStepDecay(totalCells: number, mineCount: number): number {
+  return Math.min(0.99, CELL_CHANCE_DECAY * (mineCount / totalCells))
+}
 
 function getSafeChance(totalCells: number, mineCount: number, safeOpened: number): number {
   const natural = (totalCells - mineCount - safeOpened) / (totalCells - safeOpened)
-  return Math.max(MIN_SAFE_CHANCE, natural - CELL_CHANCE_DECAY * safeOpened)
+  if (natural <= 0) return 0
+  const stepFactor = 1 - getStepDecay(totalCells, mineCount)
+  return Math.max(MIN_SAFE_CHANCE, natural * Math.pow(stepFactor, safeOpened))
 }
 
 function getMultiplier(totalCells: number, mineCount: number, safeOpens: number): number {
@@ -269,6 +275,7 @@ export default function MinesPage({
 
   // Шанс, что следующая клетка пустая: падает с каждой открытой клеткой.
   const safeChancePercent = Math.floor(getSafeChance(totalCells, mineCount, safeOpened) * 100)
+  const stepDecayPercent = Math.round(getStepDecay(totalCells, mineCount) * 100)
 
   let statusText = 'Сделай ставку и начни раунд.'
   if (isPlaying) {
@@ -345,9 +352,9 @@ export default function MinesPage({
         {!isFinished && (
           <p className="mb-0 mt-1 text-xs font-bold text-emerald-200/80">
             Шанс пустой клетки: {safeChancePercent}%
-            {safeOpened > 0 && (
-              <span className="block text-[10px] font-semibold text-gray-500">−5% за каждую открытую клетку</span>
-            )}
+            <span className="block text-[10px] font-semibold text-gray-500">
+              Каждая открытая клетка снижает шанс ещё на {stepDecayPercent}% (зависит от числа мин)
+            </span>
           </p>
         )}
         {isPlaying && safeOpened >= 1 && (
