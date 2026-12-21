@@ -246,11 +246,33 @@ export interface AdminUpgradeActivity extends AdminActivity {
   chance: number
 }
 
+export interface AdminMinesActivity {
+  id: string
+  kind: 'MINES'
+  userId: string
+  username: string | null
+  firstName: string
+  status: string
+  currency: GameCurrency
+  bet: number
+  betStars: number
+  boardDimension: number
+  mineCount: number
+  mines: number[]
+  revealed: number[]
+  multiplier: number
+  payout: number
+  isBetaMode: boolean
+  createdAt: string
+  finishedAt: string | null
+}
+
 export interface AdminHistoryResponse {
   deposits: AdminDepositActivity[]
   pvp: AdminPvpActivity[]
   cases: AdminCaseActivity[]
   upgrades: AdminUpgradeActivity[]
+  mines: AdminMinesActivity[]
 }
 
 export interface AdminTask {

@@ -481,7 +481,7 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/admin/history', { preHandler: adminPreHandler }, async () => {
     const excludedIds = await getDevUserIds()
-    const [deposits, rounds, caseOpens, upgraderAttempts] = await Promise.all([
+    const [deposits, rounds, caseOpens, upgraderAttempts, minesRounds] = await Promise.all([
       prisma.deposit.findMany({
         where: { status: 'completed', userId: { notIn: excludedIds } },
         orderBy: { completedAt: 'desc' },
@@ -503,6 +503,12 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
         where: { userId: { notIn: excludedIds } },
         orderBy: { createdAt: 'desc' },
         take: 100,
+        include: { user: { select: { id: true, username: true, firstName: true } } },
+      }),
+      prisma.minesRound.findMany({
+        where: { userId: { notIn: excludedIds } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
         include: { user: { select: { id: true, username: true, firstName: true } } },
       }),
     ])
@@ -615,11 +621,33 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
       createdAt: attempt.createdAt.toISOString(),
     }))
 
+    const minesEntries = minesRounds.map((round) => ({
+      id: round.id,
+      kind: 'MINES' as const,
+      userId: round.user.id.toString(),
+      username: round.user.username,
+      firstName: round.user.firstName,
+      status: round.status,
+      currency: round.currency as GameCurrency,
+      bet: round.bet,
+      betStars: round.betStars,
+      boardDimension: round.boardDimension,
+      mineCount: round.mineCount,
+      mines: round.mines,
+      revealed: round.revealed,
+      multiplier: round.multiplier,
+      payout: round.payout,
+      isBetaMode: round.isBetaMode,
+      createdAt: round.createdAt.toISOString(),
+      finishedAt: round.finishedAt?.toISOString() ?? null,
+    }))
+
     return {
       deposits: depositEntries,
       pvp: pvpEntries.sort((left, right) => right.createdAt.localeCompare(left.createdAt)).slice(0, 200),
       cases: caseEntries,
       upgrades: upgradeEntries,
+      mines: minesEntries,
     }
   })
 

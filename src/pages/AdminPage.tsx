@@ -55,7 +55,7 @@ function groupBalanceCredits(credits: AdminBalanceCredit[]) {
 
 export default function AdminPage() {
   const [section, setSection] = useState<'players' | 'history' | 'tasks' | 'bans'>('players')
-  const [historyView, setHistoryView] = useState<'deposits' | 'pvp' | 'cases' | 'upgrades'>('deposits')
+  const [historyView, setHistoryView] = useState<'deposits' | 'pvp' | 'cases' | 'upgrades' | 'mines'>('deposits')
   const [query, setQuery] = useState('')
   const [userSort, setUserSort] = useState<'balance_desc' | 'balance_asc' | 'username_asc'>('balance_desc')
   const [users, setUsers] = useState<AdminUserSummary[]>([])
@@ -66,7 +66,7 @@ export default function AdminPage() {
   const [banSearching, setBanSearching] = useState(false)
   const [banActionId, setBanActionId] = useState<string | null>(null)
   const [selectedUser, setSelectedUser] = useState<AdminUserDetails | null>(null)
-  const [history, setHistory] = useState<AdminHistoryResponse>({ deposits: [], pvp: [], cases: [], upgrades: [] })
+  const [history, setHistory] = useState<AdminHistoryResponse>({ deposits: [], pvp: [], cases: [], upgrades: [], mines: [] })
   const [managedTasks, setManagedTasks] = useState<AdminTask[]>([])
   const [rewardDrafts, setRewardDrafts] = useState<Record<string, string>>({})
   const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({})
@@ -670,12 +670,13 @@ export default function AdminPage() {
 
       {section === 'history' && (
         <>
-          <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-black/20 p-1">
+          <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/10 bg-black/20 p-1">
             {([
               ['deposits', 'Пополнения'],
               ['pvp', 'PvP'],
               ['cases', 'Кейсы'],
               ['upgrades', 'Апгрейд'],
+              ['mines', 'Мины'],
             ] as const).map(([id, label]) => (
               <button
                 key={id}
@@ -745,6 +746,45 @@ export default function AdminPage() {
                     </span>
                   </li>
                 ))}
+              </ul>
+            )}
+          </section>}
+
+          {historyView === 'mines' && <section className="glass-card p-4">
+            <h2 className="mb-2 mt-0 flex items-center gap-2 text-base font-extrabold text-white"><Shield size={17} className="text-rose-300" />Игры «Мины» ({history.mines.length})</h2>
+            {history.mines.length === 0 ? <p className="m-0 text-sm text-gray-500">Игр в «Мины» пока нет</p> : (
+              <ul className="m-0 list-none divide-y divide-white/5 p-0">
+                {history.mines.map((item) => {
+                  const statusLabel = item.status === 'cashed'
+                    ? 'ВЫИГРЫШ'
+                    : item.status === 'lost'
+                      ? 'ПРОИГРЫШ'
+                      : item.status === 'cancelled'
+                        ? 'ОТМЕНА'
+                        : 'В ИГРЕ'
+                  const statusClass = item.status === 'cashed'
+                    ? 'bg-emerald-400/10 text-emerald-300'
+                    : item.status === 'lost'
+                      ? 'bg-rose-400/10 text-rose-300'
+                      : item.status === 'cancelled'
+                        ? 'bg-amber-400/10 text-amber-300'
+                        : 'bg-white/10 text-gray-400'
+                  return (
+                    <li key={item.id} className="py-3 first:pt-0 last:pb-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="m-0 truncate text-sm font-extrabold text-white">{item.username ? `@${item.username}` : item.firstName} <span className="font-semibold text-gray-500">· ID {item.userId}</span></p>
+                          <p className="mb-0 mt-1 text-xs text-gray-400">Поле {item.boardDimension}×{item.boardDimension} · мин {item.mineCount} · ставка {formatCurrency(item.betStars, item.currency)}</p>
+                          <p className="mb-0 mt-1 text-xs text-gray-400">Открыто: {item.revealed.length} · множитель {item.multiplier.toFixed(2)}× · выплата {formatCurrency(item.payout, item.currency)}</p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-extrabold ${statusClass}`}>{statusLabel}</span>
+                      </div>
+                      {item.status !== 'active' && item.mines.length > 0 && <p className="mb-0 mt-2 text-xs text-gray-500">Мины: {item.mines.map((cell) => cell + 1).join(', ')}</p>}
+                      {item.revealed.length > 0 && <p className="mb-0 mt-1 text-xs text-gray-500">Клетки: {item.revealed.map((cell) => cell + 1).join(', ')}</p>}
+                      <p className="mb-0 mt-1 text-[11px] text-gray-600">{formatDate(item.createdAt)}{item.finishedAt ? ` · завершена ${formatDate(item.finishedAt)}` : ''}</p>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </section>}
