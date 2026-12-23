@@ -265,16 +265,10 @@ export async function startMinesRound(
         },
       })
 
-      const winterDisplacements = userRow.isBetaMode
-        ? []
-        : await recordWinterMinesBet(tx, userId, round.id, betStars)
-
-      return { round, newBalance, isBetaMode: userRow.isBetaMode, winterDisplacements }
+      return { round, newBalance, isBetaMode: userRow.isBetaMode }
     },
     { timeout: 10000 },
   )
-
-  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   console.log(
     `[MINES] start user=${userId} bet=${bet} currency=${currency} board=${boardDimension} mines=${mineCount} id=${result.round.id}`,
@@ -338,7 +332,7 @@ export async function openMinesCell(
             finishedAt: new Date(),
           },
         })
-        return { round: updated, newBalance: currentBalance, cashed: false, currency, betStars: round.betStars }
+        return { round: updated, newBalance: currentBalance, cashed: false, currency, betStars: round.betStars, winterDisplacements: [] }
       }
 
       const safeOpened = revealed.length - round.mines.length
@@ -371,11 +365,16 @@ export async function openMinesCell(
           finishedAt: allSafeOpened ? new Date() : null,
         },
       })
+      const winterDisplacements = allSafeOpened && !userRow.isBetaMode
+        ? await recordWinterMinesBet(tx, userId, round.id, round.betStars, multiplier)
+        : []
 
-      return { round: updated, newBalance, cashed: allSafeOpened, currency, betStars: round.betStars }
+      return { round: updated, newBalance, cashed: allSafeOpened, currency, betStars: round.betStars, winterDisplacements }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   if (result.cashed && result.round.isBetaMode === false && result.currency === 'STARS') {
     processWagering(userId, result.betStars, 'mines', result.round.id).catch(console.error)
@@ -442,11 +441,16 @@ export async function cashoutMines(
           finishedAt: new Date(),
         },
       })
+      const winterDisplacements = !userRow.isBetaMode
+        ? await recordWinterMinesBet(tx, userId, round.id, round.betStars, multiplier)
+        : []
 
-      return { round: updated, newBalance, isBetaMode: round.isBetaMode, currency, betStars: round.betStars }
+      return { round: updated, newBalance, isBetaMode: round.isBetaMode, currency, betStars: round.betStars, winterDisplacements }
     },
     { timeout: 10000 },
   )
+
+  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   if (!result.isBetaMode && result.currency === 'STARS') {
     processWagering(userId, result.betStars, 'mines', result.round.id).catch(console.error)

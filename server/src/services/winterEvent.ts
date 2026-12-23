@@ -38,6 +38,8 @@ const MINES_SNOWBALL_TIERS = [
 ] as const
 
 const MINES_FIRST_BET_BONUS = 3
+/** Снежинки за «Мины» даются только за раунд, доведённый до множителя от 1.2×. */
+export const MINES_SNOWBALL_MIN_MULTIPLIER = 1.2
 
 const WINTER_PRIZES = [
   { kind: 'NFT', name: 'Love Potion', emoji: '🧪', price: 1_480 },
@@ -299,14 +301,16 @@ export async function recordWinterCaseSpend(
   return isWinterEventAdmin(userId) ? [] : findTopFiveDisplacements(tx, previousTopFive, userId)
 }
 
-/** Реальная ставка в «Минах»: снежинки по уровню ставки + 3 ❄️ за первую ставку. */
+/** Реальный раунд в «Минах» с множителем от 1.2×: снежинки по уровню ставки + 3 ❄️ за первую ставку. */
 export async function recordWinterMinesBet(
   tx: Prisma.TransactionClient,
   userId: bigint,
   roundId: string,
   betStars: number,
+  multiplier: number,
 ): Promise<WinterTopFiveDisplacement[]> {
   if (!isWinterEventActive() || !Number.isFinite(betStars) || betStars <= 0) return []
+  if (!Number.isFinite(multiplier) || multiplier < MINES_SNOWBALL_MIN_MULTIPLIER) return []
 
   await lockProgress(tx, userId)
   if (!isWinterEventActive()) return []
