@@ -656,7 +656,7 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
     return Promise.all(definitions.map(async (task) => ({
       ...task,
       channelUsername: task.channelUsername ?? null,
-      completedByCount: await prisma.userTask.count({ where: { taskId: task.id } }),
+      completedByCount: await prisma.userTask.count({ where: { taskId: task.id, claimed: true } }),
       maxCompletions: task.maxCompletions ?? null,
       active: task.active !== false,
     })))
@@ -724,7 +724,7 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
           ...(parsed.data.active !== undefined ? { active: parsed.data.active } : {}),
         },
       })
-      const completedByCount = await prisma.userTask.count({ where: { taskId: current.id } })
+      const completedByCount = await prisma.userTask.count({ where: { taskId: current.id, claimed: true } })
       return { ...task, completedByCount }
     },
   )

@@ -91,20 +91,23 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
     const user = request.telegramUser
     if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
 
-    const claimedRows = await prisma.userTask.findMany({
-      where: { userId: user.id, claimed: true },
-      select: { taskId: true },
+    const taskRows = await prisma.userTask.findMany({
+      where: { userId: user.id },
+      select: { taskId: true, claimed: true },
     })
-    const claimedIds = new Set(claimedRows.map((row) => row.taskId))
+    const claimedIds = new Set(taskRows.filter((row) => row.claimed).map((row) => row.taskId))
+    const openedIds = new Set(taskRows.map((row) => row.taskId))
+    const topOrder: Record<string, number> = { 'task-nickname': 0, 'task-chat': 1, 'task-channel': 2 }
+    const rank = (id: string) => topOrder[id] ?? 3
     const availableTasks = (await getTaskDefinitions())
       .filter((task) => task.active !== false)
-      .sort((left, right) => Number(right.id === 'task-nickname') - Number(left.id === 'task-nickname'))
+      .sort((left, right) => rank(left.id) - rank(right.id))
 
     return {
       tasks: await Promise.all(
         availableTasks.map(async (task) => {
           const completion = await checkTaskCompletion(user.id, task, false)
-          const completedByCount = await prisma.userTask.count({ where: { taskId: task.id } })
+          const completedByCount = await prisma.userTask.count({ where: { taskId: task.id, claimed: true } })
           const available = task.maxCompletions == null || completedByCount < task.maxCompletions
           return {
             id: task.id,
@@ -115,6 +118,7 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             emoji: task.emoji,
             completed: completion.completed,
             claimed: task.type === 'nickname_streak' ? false : claimedIds.has(task.id),
+            opened: task.type === 'channel_subscription' ? openedIds.has(task.id) : false,
             progressCurrent: completion.progressCurrent,
             progressTarget: completion.progressTarget,
             completedByCount,
@@ -133,6 +137,29 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
       ),
     }
   })
+
+  fastify.post<{ Params: { id: string } }>(
+    '/api/tasks/:id/open',
+    { preHandler: authenticateTelegram },
+    async (request, reply) => {
+      const user = request.telegramUser
+      if (!user) return reply.code(401).send({ error: 'Unauthorized', code: 'AUTH_REQUIRED' })
+      const task = await getTaskDefinition(request.params.id)
+      if (!task) return reply.code(404).send({ error: 'Задание не найдено', code: 'TASK_NOT_FOUND' })
+      if (task.type !== 'channel_subscription') {
+        return reply.code(400).send({ error: 'Это задание не требует перехода', code: 'TASK_NOT_LINK' })
+      }
+      if (task.active === false) {
+        return reply.code(403).send({ error: 'Задание больше недоступно', code: 'TASK_INACTIVE' })
+      }
+      await prisma.userTask.upsert({
+        where: { userId_taskId: { userId: user.id, taskId: task.id } },
+        create: { userId: user.id, taskId: task.id, claimed: false },
+        update: {},
+      })
+      return { ok: true }
+    },
+  )
 
   fastify.post<{ Params: { id: string } }>(
     '/api/tasks/:id/check',
@@ -177,7 +204,7 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             await tx.$queryRaw<{ id: string }[]>`
               SELECT id FROM managed_tasks WHERE id = ${task.id} FOR UPDATE
             `
-            const completedCount = await tx.userTask.count({ where: { taskId: task.id } })
+            const completedCount = await tx.userTask.count({ where: { taskId: task.id, claimed: true } })
             if (completedCount >= task.maxCompletions) {
               throw new GameError('TASK_LIMIT_REACHED', 'Лимит выполнений задания уже достигнут', 409)
             }
@@ -226,13 +253,29 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             return { newBalance: updated.balance, reward, snowballsReward: 0, displacements: [] }
           }
 
-          try {
-            await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
-          } catch (err) {
-            if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
+          if (task.type === 'channel_subscription' && task.link) {
+            const opened = await tx.userTask.findUnique({
+              where: { userId_taskId: { userId: user.id, taskId: task.id } },
+            })
+            if (!opened) {
+              throw new GameError('TASK_LINK_NOT_OPENED', 'Сначала нажми «Перейти»', 403)
+            }
+            if (opened.claimed) {
               throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
             }
-            throw err
+            await tx.userTask.update({
+              where: { id: opened.id },
+              data: { claimed: true, claimedAt: new Date() },
+            })
+          } else {
+            try {
+              await tx.userTask.create({ data: { userId: user.id, taskId: task.id } })
+            } catch (err) {
+              if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002') {
+                throw new GameError('ALREADY_CLAIMED', 'Награда уже получена', 400)
+              }
+              throw err
+            }
           }
 
           const updated = await tx.user.update({

@@ -420,6 +420,7 @@ export interface TaskItem {
   emoji: string
   completed: boolean
   claimed: boolean
+  opened?: boolean
   progressCurrent?: number
   progressTarget?: number
   completedByCount?: number

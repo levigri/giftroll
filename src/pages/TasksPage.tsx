@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, CircleHelp, LoaderCircle, Star, Target, X } from 'lucide-react'
-import { ApiError, checkTask, claimTask, getTasks } from '../api/client'
+import { ApiError, checkTask, claimTask, getTasks, openTask } from '../api/client'
 import type { TaskItem } from '../api/types'
 import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
@@ -102,6 +102,22 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
     } finally {
       setBusyId(null)
     }
+  }
+
+  const handleOpen = async (task: TaskItem) => {
+    tapFeedback('light')
+    setBusyId(task.id)
+    setError(null)
+    try {
+      await openTask(task.id)
+      await loadTasks()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Не удалось открыть задание')
+      errorFeedback()
+    } finally {
+      setBusyId(null)
+    }
+    openChannel(task.channelUsername, task.link)
   }
 
   const handleCheck = async (taskId: string) => {
@@ -224,6 +240,10 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     <span className="inline-flex rounded-xl border border-gray-500/20 bg-white/[0.04] px-3 py-2 text-xs font-bold text-gray-500">
                       Лимит выполнений достигнут
                     </span>
+                  ) : task.type === 'channel_subscription' && task.link && !task.opened ? (
+                    <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleOpen(task)}>
+                      {busy ? 'Открываем…' : 'Перейти'}
+                    </button>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
                       {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐${(task.snowballsReward ?? 0) > 0 ? ` и +${task.snowballsReward} ❄️` : ''}`}
@@ -233,7 +253,11 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                       <button type="button" className="ghost-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleCheck(task.id)}>
                         {busy ? 'Проверяем…' : 'Проверить'}
                       </button>
-                      {task.type === 'channel_subscription' && (
+                      {task.type === 'channel_subscription' && task.link ? (
+                        <button type="button" className="ghost-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleOpen(task)}>
+                          Перейти
+                        </button>
+                      ) : task.type === 'channel_subscription' && (
                         <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openChannel(task.channelUsername, task.link) }}>
                           Подписаться
                         </button>

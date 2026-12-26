@@ -513,6 +513,10 @@ export async function checkTask(taskId: string): Promise<void> {
   await request(`/api/tasks/${encodeURIComponent(taskId)}/check`, { method: 'POST' })
 }
 
+export async function openTask(taskId: string): Promise<void> {
+  await request(`/api/tasks/${encodeURIComponent(taskId)}/open`, { method: 'POST' })
+}
+
 export async function getWinterEvent(): Promise<WinterEventState> {
   return request<WinterEventState>('/api/winter-event')
 }
