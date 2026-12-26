@@ -12,10 +12,12 @@ export interface TaskDefinition {
   title: string
   description: string
   reward: number
+  snowballsReward?: number
   emoji: string
   type: TaskType
   target?: number
   channelUsername?: string | null
+  link?: string | null
   maxCompletions?: number | null
   active?: boolean
 }

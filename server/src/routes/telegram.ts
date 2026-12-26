@@ -228,6 +228,11 @@ export const telegramRoutes: FastifyPluginAsync = async (fastify) => {
     })()
   })
 
+  bot.command('chatid', async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return
+    await ctx.reply(`ID чата: ${ctx.chat.id}`)
+  })
+
   bot.command('broadcast', async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return
     if (broadcastRunning) {

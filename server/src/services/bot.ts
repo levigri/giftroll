@@ -37,7 +37,9 @@ export async function checkChannelSubscription(
   }
 
   try {
-    const channel = channelUsername.startsWith('@') ? channelUsername : `@${channelUsername}`
+    const channel = /^-?\d+$/.test(channelUsername)
+      ? channelUsername
+      : (channelUsername.startsWith('@') ? channelUsername : `@${channelUsername}`)
     const member = await bot.api.getChatMember(channel, Number(userId))
     return member.status === 'member' || member.status === 'administrator' || member.status === 'creator'
   } catch (err) {

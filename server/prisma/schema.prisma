@@ -101,10 +101,12 @@ model ManagedTask {
   title           String
   description     String
   reward          Int
+  snowballsReward Int      @default(0)
   emoji           String   @default("📢")
   type            String
   target          Int?
   channelUsername String?
+  link            String?
   maxCompletions  Int?
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())

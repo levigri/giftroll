@@ -353,13 +353,14 @@ export async function recordWinterAdminGrant(
   userId: bigint,
   sourceId: string,
   snowballs: number,
+  sourceType = 'ADMIN',
 ): Promise<WinterTopFiveDisplacement[]> {
   if (snowballs <= 0) return []
 
   await lockProgress(tx, userId)
   const previousTopFive = isWinterEventAdmin(userId) ? [] : await getWinterTopRows(tx, 5)
   await tx.winterEventLedger.create({
-    data: { userId, sourceType: 'ADMIN', sourceId, snowballs, starsAmount: 0 },
+    data: { userId, sourceType, sourceId, snowballs, starsAmount: 0 },
   })
   await tx.winterEventProgress.update({
     where: { userId },

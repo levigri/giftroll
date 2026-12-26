@@ -416,6 +416,7 @@ export interface TaskItem {
   title: string
   description: string
   reward: number
+  snowballsReward?: number
   emoji: string
   completed: boolean
   claimed: boolean
@@ -426,6 +427,7 @@ export interface TaskItem {
   available: boolean
   type: AdminTask['type']
   channelUsername?: string | null
+  link?: string | null
   nicknameHasProfile?: boolean
   nicknameVerificationUnavailable?: boolean
   telegramLevel?: number | null
@@ -440,6 +442,7 @@ export interface TasksResponse {
 export interface ClaimTaskResponse {
   ok: boolean
   reward: number
+  snowballsReward?: number
   newBalance: number
 }
 

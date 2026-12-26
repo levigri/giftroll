@@ -9,8 +9,14 @@ interface TasksPageProps {
   onBalanceChange: (newBalance: number) => void
 }
 
-function openChannel(channelUsername?: string | null): void {
-  const username = (channelUsername || 'NewsGiftRoll').replace(/^@/, '')
+function openChannel(channelUsername?: string | null, link?: string | null): void {
+  if (link) {
+    openTelegramLink(link)
+    return
+  }
+  const raw = (channelUsername || 'NewsGiftRoll').trim()
+  if (/^-?\d+$/.test(raw)) return
+  const username = raw.replace(/^@/, '')
   openTelegramLink(`https://t.me/${encodeURIComponent(username)}`)
 }
 
@@ -78,7 +84,8 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
       const result = await claimTask(task.id)
       onBalanceChange(result.newBalance)
       successFeedback()
-      setNotice(`+${result.reward} ⭐ зачислено`)
+      const snowballs = result.snowballsReward ?? task.snowballsReward ?? 0
+      setNotice(snowballs > 0 ? `+${snowballs} ❄️ и +${result.reward} ⭐ зачислено` : `+${result.reward} ⭐ зачислено`)
       await loadTasks()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
@@ -169,6 +176,9 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                   )}
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
                     <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 3 ⭐' : `+${task.reward} ⭐`}
+                    {(task.snowballsReward ?? 0) > 0 && (
+                      <span className="ml-1 text-sky-300">+{task.snowballsReward} ❄️</span>
+                    )}
                   </div>
 
                   {task.progressTarget !== undefined && !task.completed && (
@@ -216,7 +226,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </span>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
-                      {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}
+                      {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐${(task.snowballsReward ?? 0) > 0 ? ` и +${task.snowballsReward} ❄️` : ''}`}
                     </button>
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -224,7 +234,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                         {busy ? 'Проверяем…' : 'Проверить'}
                       </button>
                       {task.type === 'channel_subscription' && (
-                        <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openChannel(task.channelUsername) }}>
+                        <button type="button" className="ghost-btn px-3 py-2 text-xs" onClick={() => { tapFeedback('light'); openChannel(task.channelUsername, task.link) }}>
                           Подписаться
                         </button>
                       )}
