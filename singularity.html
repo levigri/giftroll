@@ -1,0 +1,2949 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AETHER SINGULARITY — Интерактивная чёрная дыра</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #030408;
+      --glass: rgba(10, 12, 20, 0.52);
+      --glass-strong: rgba(10, 13, 24, 0.78);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-hi: rgba(255, 255, 255, 0.24);
+      --text: #f3f5ff;
+      --muted: rgba(215, 222, 245, 0.62);
+      --accent: #ffaa4c;
+      --accent-soft: rgba(255, 170, 76, 0.18);
+      --accent-glow: rgba(255, 170, 76, 0.45);
+      --cyan: #5ce1ff;
+      --rose: #ff5d8f;
+      --emerald: #44f2a8;
+      --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: grab;
+      background: radial-gradient(circle at 50% 50%, #090b14 0%, #020306 100%);
+    }
+
+    #stage.dragging { cursor: grabbing; }
+    #stage.launch-mode { cursor: crosshair; }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #gl-canvas { z-index: 1; }
+    #fx-canvas { z-index: 2; pointer-events: none; }
+
+    /* UI Shell */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .hud.hidden-ui {
+      opacity: 0;
+      pointer-events: none !important;
+    }
+
+    .hud.hidden-ui * {
+      pointer-events: none !important;
+    }
+
+    .glass {
+      pointer-events: auto;
+      background: var(--glass);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
+      border: 1px solid var(--border);
+      box-shadow:
+        0 10px 36px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Intro Hero Overlay */
+    #intro {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding-top: 11vh;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 48%, rgba(0,0,0,0) 28%, rgba(2,3,8,0.58) 100%);
+      transition: opacity 0.95s ease, transform 0.95s ease;
+    }
+
+    #intro.gone {
+      opacity: 0;
+      transform: translateY(-12px);
+    }
+
+    .intro-kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 0 18px var(--accent-glow);
+      margin-bottom: 10px;
+    }
+
+    .intro-title {
+      font-size: clamp(28px, 5vw, 58px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 10%, rgba(255, 224, 180, 0.78) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 6px 40px rgba(0, 0, 0, 0.55);
+      text-align: center;
+      line-height: 1.05;
+    }
+
+    .intro-sub {
+      margin-top: 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(235, 240, 255, 0.68);
+    }
+
+    /* Top Left Brand + Telemetry */
+    .top-left {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(320px, calc(100vw - 36px));
+    }
+
+    .brand-card {
+      padding: 11px 15px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-orb {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #020203;
+      box-shadow:
+        0 0 0 1.5px rgba(255, 255, 255, 0.5),
+        0 0 14px var(--accent),
+        inset 0 0 8px var(--accent-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-orb::after {
+      content: "";
+      position: absolute;
+      inset: 50% -7px auto -7px;
+      height: 3px;
+      transform: translateY(-50%) rotate(-12deg);
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--accent), #fff, var(--accent), transparent);
+      filter: blur(0.4px);
+    }
+
+    .brand-name {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      margin-top: 3px;
+    }
+
+    .telemetry {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+
+    .stat-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(235, 240, 255, 0.85);
+      background: rgba(8, 10, 18, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .stat-pill b {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Game HUD Banner */
+    #game-hud {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 9px 18px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    #game-hud.active {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .game-metric {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .game-metric span {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .game-metric strong {
+      font-size: 15px;
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .game-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--border);
+    }
+
+    /* Top Right Actions */
+    .top-right {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: nowrap;
+      justify-content: flex-end;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      transition: border-color 0.2s, background 0.2s, transform 0.15s, color 0.2s, box-shadow 0.2s;
+      pointer-events: auto;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-hi);
+      background: rgba(255, 255, 255, 0.09);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+
+    .icon-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: #fff;
+      box-shadow: 0 0 18px rgba(255, 170, 76, 0.2);
+    }
+
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 150px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+      z-index: 25;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Settings Drawer */
+    #panel {
+      position: fixed;
+      top: 68px;
+      right: 18px;
+      width: min(296px, calc(100vw - 36px));
+      max-height: calc(100vh - 170px);
+      overflow-y: auto;
+      padding: 16px;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform-origin: top right;
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.2, 0.85, 0.2, 1);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.2) transparent;
+    }
+
+    #panel.collapsed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px) scale(0.97);
+    }
+
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: rgba(240, 244, 255, 0.9);
+    }
+
+    .control-val {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        var(--accent) 0%,
+        var(--accent) var(--pct, 50%),
+        rgba(255, 255, 255, 0.14) var(--pct, 50%),
+        rgba(255, 255, 255, 0.14) 100%
+      );
+      cursor: pointer;
+      outline: none;
+    }
+
+    input[type="range"].slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"].slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.18s, color 0.18s;
+    }
+
+    .seg-btn.active {
+      background: var(--accent-soft);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(255, 170, 76, 0.45);
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .toggle-chip {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 7px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.18s ease;
+    }
+
+    .toggle-chip.active {
+      border-color: rgba(255, 170, 76, 0.6);
+      background: var(--accent-soft);
+      color: #fff;
+    }
+
+    .hotkey-hint {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: rgba(210, 220, 245, 0.48);
+      line-height: 1.55;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding-top: 10px;
+    }
+
+    .hotkey-hint kbd {
+      display: inline-block;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.85);
+      margin-right: 2px;
+    }
+
+    /* Bottom Floating Dock */
+    .dock-wrap {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      width: min(920px, calc(100vw - 24px));
+      pointer-events: none;
+    }
+
+    .preset-strip {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      pointer-events: auto;
+    }
+
+    .preset-pill {
+      border: 1px solid var(--border);
+      background: rgba(8, 10, 18, 0.56);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.2s ease;
+    }
+
+    .preset-pill:hover {
+      border-color: var(--border-hi);
+      color: #fff;
+    }
+
+    .preset-pill.active {
+      border-color: var(--pill-color, var(--accent));
+      color: #fff;
+      background: rgba(255, 255, 255, 0.09);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--pill-color, var(--accent)) 35%, transparent);
+    }
+
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--pill-color, var(--accent));
+      box-shadow: 0 0 8px var(--pill-color, var(--accent));
+    }
+
+    .dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px;
+      border-radius: 18px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 100%;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 0 2px;
+    }
+
+    .dock-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: rgba(235, 240, 255, 0.78);
+      border-radius: 11px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .dock-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+    }
+
+    .dock-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(255, 170, 76, 0.52);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(255, 170, 76, 0.2);
+    }
+
+    .dock-btn.danger:hover {
+      background: rgba(255, 93, 143, 0.18);
+      border-color: rgba(255, 93, 143, 0.45);
+      color: #ffd3e0;
+    }
+
+    .dock-btn.super {
+      background: linear-gradient(135deg, rgba(255, 150, 60, 0.22), rgba(255, 80, 140, 0.18));
+      border-color: rgba(255, 170, 76, 0.35);
+      color: #fff2dd;
+    }
+
+    .dock-btn.super:hover {
+      background: linear-gradient(135deg, rgba(255, 150, 60, 0.38), rgba(255, 80, 140, 0.32));
+      border-color: var(--accent);
+      box-shadow: 0 0 22px rgba(255, 150, 60, 0.32);
+    }
+
+    /* Restore UI pill when hidden */
+    #restore-ui {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    #restore-ui.visible {
+      opacity: 0.72;
+      pointer-events: auto;
+    }
+
+    #restore-ui:hover { opacity: 1; }
+
+    /* Subtle helper line at bottom */
+    .hint-line {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.07em;
+      color: rgba(232, 238, 255, 0.72);
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+      text-align: center;
+    }
+
+    @media (max-width: 900px) {
+      .icon-btn { padding: 8px 9px; font-size: 11px; }
+      .icon-btn .btn-label { display: none; }
+    }
+
+    @media (max-width: 720px) {
+      .top-left { top: 10px; left: 10px; }
+      .top-right { top: 10px; right: 10px; gap: 5px; }
+      .icon-btn { padding: 8px 9px; font-size: 11px; }
+      .icon-btn .btn-label { display: none; }
+      .brand-card { padding: 8px 11px; }
+      .telemetry { display: none; }
+      .dock-sep { display: none; }
+      .dock { padding: 5px; gap: 3px; }
+      .dock-btn { padding: 7px 9px; font-size: 11px; }
+      .hint-line { display: none; }
+      #panel { top: 58px; right: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" aria-label="Интерактивная симуляция чёрной дыры Aether Singularity">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="fx-canvas"></canvas>
+  </div>
+
+  <!-- Dramatic Initial Title -->
+  <div id="intro" aria-hidden="true">
+    <div class="intro-kicker">Relativistic Geodesic Engine · WebGL</div>
+    <h1 class="intro-title">Aether Singularity</h1>
+    <div class="intro-sub">Гравитационная песочница · Орбитальный синтез</div>
+  </div>
+
+  <!-- Main HUD -->
+  <div class="hud" id="hud">
+    <!-- Top Left -->
+    <div class="top-left">
+      <div class="brand-card glass">
+        <div class="brand-orb" aria-hidden="true"></div>
+        <div>
+          <div class="brand-name">AETHER SINGULARITY</div>
+          <div class="brand-sub" id="preset-label">GARGANTUA · KERR-METRICS</div>
+        </div>
+      </div>
+      <div class="telemetry" role="status" aria-live="off">
+        <div class="stat-pill"><span class="stat-dot" id="fps-dot"></span><b id="stat-fps">60</b> FPS</div>
+        <div class="stat-pill">ТЕЛА <b id="stat-bodies">0</b></div>
+        <div class="stat-pill">r<sub>s</sub> <b id="stat-rs">1.00</b></div>
+        <div class="stat-pill">ПОГЛОЩЕНО <b id="stat-eaten">0</b></div>
+      </div>
+    </div>
+
+    <!-- Game Mode Banner -->
+    <div id="game-hud" class="glass" role="status" aria-live="polite">
+      <div class="game-metric"><span>СЧЁТ</span><strong id="g-score">0</strong></div>
+      <div class="game-sep"></div>
+      <div class="game-metric"><span>ОРБИТЫ</span><strong id="g-orbits">0</strong></div>
+      <div class="game-sep"></div>
+      <div class="game-metric"><span>КОМБО</span><strong id="g-combo">x1</strong></div>
+      <div class="game-sep"></div>
+      <div class="game-metric"><span>РЕКОРД</span><strong id="g-best">0</strong></div>
+    </div>
+
+    <!-- Top Right -->
+    <div class="top-right">
+      <button class="icon-btn" id="btn-audio" type="button" aria-pressed="false" title="Космический аудио-синтезатор">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+          <path d="M19 5a9 9 0 0 1 0 14"></path>
+        </svg>
+        <span class="btn-label">Звук</span>
+      </button>
+      <button class="icon-btn active" id="btn-autocam" type="button" aria-pressed="true" title="Автоматический кинематографичный облёт">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+        </svg>
+        <span class="btn-label">Облёт</span>
+      </button>
+      <button class="icon-btn" id="btn-pause" type="button" aria-pressed="false" title="Пауза [Space]">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="4" width="4" height="16"></rect>
+          <rect x="14" y="4" width="4" height="16"></rect>
+        </svg>
+        <span class="btn-label">Пауза</span>
+      </button>
+      <button class="icon-btn" id="btn-shot" type="button" title="Сохранить PNG снимок">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span class="btn-label">Снимок</span>
+      </button>
+      <button class="icon-btn" id="btn-hide" type="button" title="Скрыть интерфейс [H]">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
+      <button class="icon-btn" id="btn-panel" type="button" aria-expanded="false" aria-controls="panel" title="Настройки симуляции">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span class="btn-label">Пульт</span>
+      </button>
+    </div>
+
+    <div id="toast" class="glass" role="status" aria-live="polite"></div>
+
+    <!-- Collapsible Studio Panel -->
+    <aside id="panel" class="glass collapsed" aria-label="Параметры симуляции">
+      <div class="panel-title">
+        <span>Параметры метрики</span>
+        <span>KERR / GR</span>
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <label for="s-mass">Масса чёрной дыры</label>
+          <span class="control-val" id="v-mass">1.00×</span>
+        </div>
+        <input class="slider" id="s-mass" type="range" min="0.55" max="1.65" step="0.01" value="1.0" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <label for="s-spin">Спин (увлечение кадра)</label>
+          <span class="control-val" id="v-spin">0.72</span>
+        </div>
+        <input class="slider" id="s-spin" type="range" min="0.0" max="1.4" step="0.01" value="0.72" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <label for="s-jets">Релятивистские джеты</label>
+          <span class="control-val" id="v-jets">0.15</span>
+        </div>
+        <input class="slider" id="s-jets" type="range" min="0.0" max="1.6" step="0.01" value="0.15" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <label for="s-bloom">Свечение и экспозиция</label>
+          <span class="control-val" id="v-bloom">1.15</span>
+        </div>
+        <input class="slider" id="s-bloom" type="range" min="0.3" max="2.2" step="0.02" value="1.15" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <label for="s-time">Замедление времени</label>
+          <span class="control-val" id="v-time">1.00×</span>
+        </div>
+        <input class="slider" id="s-time" type="range" min="0.1" max="2.6" step="0.05" value="1.0" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-head">
+          <span>Разрешение рендера</span>
+          <span class="control-val" id="v-qual">AUTO</span>
+        </div>
+        <div class="seg-group" role="group" aria-label="Качество рендера">
+          <button class="seg-btn" data-qual="0.65" type="button">0.65× FPS</button>
+          <button class="seg-btn active" data-qual="0" type="button">АВТО</button>
+          <button class="seg-btn" data-qual="1.25" type="button">УЛЬТРА</button>
+        </div>
+      </div>
+
+      <div class="toggle-grid">
+        <button class="toggle-chip active" id="t-trails" type="button" aria-pressed="true">Траектории</button>
+        <button class="toggle-chip active" id="t-aberration" type="button" aria-pressed="true">Аберрация</button>
+        <button class="toggle-chip active" id="t-flare" type="button" aria-pressed="true">Анаморф</button>
+        <button class="toggle-chip active" id="t-gravity" type="button" aria-pressed="true">N-body</button>
+      </div>
+
+      <div class="hotkey-hint">
+        <kbd>ЛКМ</kbd> орбита / запуск · <kbd>ПКМ</kbd> / <kbd>Shift</kbd>&nbsp;+&nbsp;тянуть — рогатка<br />
+        <kbd>Колесо</kbd> зум · <kbd>Space</kbd> пауза · <kbd>S</kbd> сверхновая<br />
+        <kbd>1–4</kbd> палитры · <kbd>H</kbd> чистый экран · <kbd>R</kbd> сброс
+      </div>
+    </aside>
+
+    <!-- Bottom Dock -->
+    <div class="dock-wrap">
+      <div class="preset-strip" role="group" aria-label="Спектральные пресеты">
+        <button class="preset-pill active" data-preset="gargantua" style="--pill-color:#ffaa4c" type="button">
+          <span class="swatch"></span>GARGANTUA
+        </button>
+        <button class="preset-pill" data-preset="pulsar" style="--pill-color:#4fe3ff" type="button">
+          <span class="swatch"></span>PULSAR
+        </button>
+        <button class="preset-pill" data-preset="quasar" style="--pill-color:#d56cff" type="button">
+          <span class="swatch"></span>QUASAR
+        </button>
+        <button class="preset-pill" data-preset="emerald" style="--pill-color:#3effa6" type="button">
+          <span class="swatch"></span>SINGULAR
+        </button>
+      </div>
+
+      <div class="dock glass" role="toolbar" aria-label="Инструменты взаимодействия">
+        <button class="dock-btn active" data-mode="orbit" type="button" title="Вращение камеры мышью, Shift+тянуть для запуска">
+          <span>◎</span> Орбита
+        </button>
+        <button class="dock-btn" data-mode="launch" type="button" title="Тяните чтобы запустить звезду по орбите">
+          <span>➹</span> Запуск
+        </button>
+        <button class="dock-btn" data-mode="game" type="button" title="Испытание: удерживайте тела на орбите">
+          <span>★</span> Вызов
+        </button>
+        <div class="dock-sep"></div>
+        <button class="dock-btn" id="act-star" type="button">✦ Звезда</button>
+        <button class="dock-btn" id="act-comet" type="button">☄ Комета</button>
+        <button class="dock-btn" id="act-binary" type="button">☍ Бинар</button>
+        <button class="dock-btn super" id="act-nova" type="button">✹ Сверхновая</button>
+        <button class="dock-btn danger" id="act-clear" type="button" title="Очистить тела [C]">✕</button>
+      </div>
+
+      <div class="hint-line" id="hint-line">
+        Тяните мышью для облёта · Shift + тянуть (или режим «Запуск») — рогатка с расчётом орбиты
+      </div>
+    </div>
+  </div>
+
+  <button class="icon-btn" id="restore-ui" type="button">Показать UI [H]</button>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // CONFIGURATION & SPECTRAL PRESETS
+    // =========================================================================
+    const PRESETS = {
+      gargantua: {
+        name: "GARGANTUA · KERR-METRICS",
+        accent: "#ffaa4c",
+        accentSoft: "rgba(255, 170, 76, 0.18)",
+        accentGlow: "rgba(255, 170, 76, 0.45)",
+        hotColor: [1.0, 0.96, 0.86],
+        midColor: [1.0, 0.56, 0.18],
+        coolColor: [0.58, 0.12, 0.04],
+        jetColor: [0.55, 0.78, 1.0],
+        nebulaA: [0.08, 0.11, 0.24],
+        nebulaB: [0.22, 0.11, 0.07],
+        spin: 0.72,
+        jets: 0.12,
+        bloom: 1.15,
+        starPalette: ["#fff1d2", "#ffbe6b", "#9cd8ff", "#ff8d63"]
+      },
+      pulsar: {
+        name: "PULSAR · RELATIVISTIC JET",
+        accent: "#4fe3ff",
+        accentSoft: "rgba(79, 227, 255, 0.16)",
+        accentGlow: "rgba(79, 227, 255, 0.48)",
+        hotColor: [0.92, 0.98, 1.0],
+        midColor: [0.18, 0.74, 1.0],
+        coolColor: [0.08, 0.16, 0.65],
+        jetColor: [0.42, 0.94, 1.0],
+        nebulaA: [0.04, 0.14, 0.28],
+        nebulaB: [0.08, 0.06, 0.24],
+        spin: 1.12,
+        jets: 1.15,
+        bloom: 1.25,
+        starPalette: ["#e5fbff", "#55e3ff", "#8c9eff", "#ffffff"]
+      },
+      quasar: {
+        name: "QUASAR · HYPER-LUMINOUS",
+        accent: "#d56cff",
+        accentSoft: "rgba(213, 108, 255, 0.18)",
+        accentGlow: "rgba(213, 108, 255, 0.48)",
+        hotColor: [1.0, 0.93, 0.98],
+        midColor: [0.92, 0.28, 0.96],
+        coolColor: [0.34, 0.06, 0.62],
+        jetColor: [1.0, 0.46, 0.86],
+        nebulaA: [0.18, 0.05, 0.26],
+        nebulaB: [0.24, 0.08, 0.18],
+        spin: 1.25,
+        jets: 0.9,
+        bloom: 1.32,
+        starPalette: ["#ffe4fb", "#e384ff", "#ff8ec7", "#ffd29b"]
+      },
+      emerald: {
+        name: "SINGULAR · CHRONO-VOID",
+        accent: "#3effa6",
+        accentSoft: "rgba(62, 255, 166, 0.16)",
+        accentGlow: "rgba(62, 255, 166, 0.45)",
+        hotColor: [0.92, 1.0, 0.95],
+        midColor: [0.14, 0.95, 0.62],
+        coolColor: [0.03, 0.28, 0.24],
+        jetColor: [0.25, 1.0, 0.78],
+        nebulaA: [0.02, 0.14, 0.15],
+        nebulaB: [0.04, 0.1, 0.2],
+        spin: 0.88,
+        jets: 0.48,
+        bloom: 1.18,
+        starPalette: ["#e5fff2", "#47ffaa", "#5be8ff", "#c5ffd9"]
+      }
+    };
+
+    const state = {
+      presetKey: "gargantua",
+      mode: "orbit", // orbit | launch | game
+      paused: false,
+      autoCam: true,
+      mass: 1.0,
+      spin: 0.72,
+      jets: 0.15,
+      bloom: 1.15,
+      timeScale: 1.0,
+      qualityOverride: 0, // 0 = auto
+      renderScale: 0.85,
+      showTrails: true,
+      aberration: true,
+      anamorphic: true,
+      nbody: true,
+      uiHidden: false,
+      audioEnabled: false,
+      simTime: 0,
+      flare: 0,
+      waveTime: -10,
+      waveAmp: 0,
+      shake: 0,
+      eaten: 0,
+      gameScore: 0,
+      gameCombo: 1,
+      gameBest: Number(localStorage.getItem("aether_best_score") || 0),
+      comboTimer: 0,
+      fovDeg: 52
+    };
+
+    // Camera spherical coords with smooth damping
+    const cam = {
+      yaw: 0.42,
+      pitch: 0.21,
+      dist: 13.8,
+      roll: 0.11,
+      targetYaw: 0.42,
+      targetPitch: 0.21,
+      targetDist: 13.8,
+      pos: [0, 0, 13.8],
+      right: [1, 0, 0],
+      up: [0, 1, 0],
+      fwd: [0, 0, -1]
+    };
+
+    // Vector helpers
+    const v3 = {
+      add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+      sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+      mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+      dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      cross: (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ],
+      len: (a) => Math.hypot(a[0], a[1], a[2]),
+      norm: (a) => {
+        const l = Math.hypot(a[0], a[1], a[2]) || 1;
+        return [a[0] / l, a[1] / l, a[2] / l];
+      }
+    };
+
+    function updateCameraBasis(dt) {
+      if (state.autoCam && !pointer.draggingOrbit && !pointer.draggingLaunch) {
+        cam.targetYaw += dt * 0.085 * (state.paused ? 0.25 : 1.0);
+        cam.targetPitch = 0.20 + Math.sin(state.simTime * 0.14 + 0.4) * 0.085;
+      }
+
+      const k = 1 - Math.exp(-dt * 6.5);
+      cam.yaw += (cam.targetYaw - cam.yaw) * k;
+      cam.pitch += (cam.targetPitch - cam.pitch) * k;
+      cam.dist += (cam.targetDist - cam.dist) * k;
+
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+
+      let shakeX = 0, shakeY = 0;
+      if (state.shake > 0.001) {
+        shakeX = (Math.random() - 0.5) * state.shake * 0.45;
+        shakeY = (Math.random() - 0.5) * state.shake * 0.45;
+        state.shake *= Math.exp(-dt * 6.0);
+      }
+
+      cam.pos = [cam.dist * cp * sy + shakeX, cam.dist * sp + shakeY, cam.dist * cp * cy];
+      cam.fwd = v3.norm(v3.mul(cam.pos, -1));
+
+      const worldUp = [Math.sin(cam.roll), Math.cos(cam.roll), 0];
+      cam.right = v3.norm(v3.cross(cam.fwd, worldUp));
+      cam.up = v3.norm(v3.cross(cam.right, cam.fwd));
+    }
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO ENGINE
+    // =========================================================================
+    class CosmicAudio {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.droneFilter = null;
+        this.padGain = null;
+        this.oscA = null;
+        this.oscB = null;
+        this.sub = null;
+        this.enabled = false;
+        this.scale = [146.83, 174.61, 196.0, 220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
+      }
+
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.0001;
+
+        // Soft stereo limiter / compressor
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.ratio.value = 4;
+
+        // Lush feedback delay space reverb
+        const delayL = this.ctx.createDelay(1.0);
+        const delayR = this.ctx.createDelay(1.0);
+        delayL.delayTime.value = 0.37;
+        delayR.delayTime.value = 0.53;
+        const fbL = this.ctx.createGain();
+        const fbR = this.ctx.createGain();
+        fbL.gain.value = 0.42;
+        fbR.gain.value = 0.38;
+        const revFilter = this.ctx.createBiquadFilter();
+        revFilter.type = "lowpass";
+        revFilter.frequency.value = 1800;
+        const revMix = this.ctx.createGain();
+        revMix.gain.value = 0.36;
+
+        this.fxBus = this.ctx.createGain();
+        this.fxBus.connect(comp);
+        this.fxBus.connect(delayL);
+        delayL.connect(revFilter);
+        revFilter.connect(fbL);
+        fbL.connect(delayR);
+        delayR.connect(fbR);
+        fbR.connect(delayL);
+        delayL.connect(revMix);
+        delayR.connect(revMix);
+        revMix.connect(comp);
+
+        comp.connect(this.master);
+        this.master.connect(this.ctx.destination);
+
+        // Deep Gargantua Drone
+        this.droneFilter = this.ctx.createBiquadFilter();
+        this.droneFilter.type = "lowpass";
+        this.droneFilter.frequency.value = 170;
+        this.droneFilter.Q.value = 2.6;
+
+        const droneGain = this.ctx.createGain();
+        droneGain.gain.value = 0.22;
+
+        this.sub = this.ctx.createOscillator();
+        this.sub.type = "sine";
+        this.sub.frequency.value = 36.71; // D1
+
+        this.oscA = this.ctx.createOscillator();
+        this.oscA.type = "sawtooth";
+        this.oscA.frequency.value = 73.42; // D2
+
+        this.oscB = this.ctx.createOscillator();
+        this.oscB.type = "triangle";
+        this.oscB.frequency.value = 110.0; // A2
+
+        // Slow LFO breathing
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.frequency.value = 0.11;
+        lfoGain.gain.value = 62;
+        lfo.connect(lfoGain);
+        lfoGain.connect(this.droneFilter.frequency);
+
+        this.sub.connect(droneGain);
+        this.oscA.connect(this.droneFilter);
+        this.oscB.connect(this.droneFilter);
+        this.droneFilter.connect(droneGain);
+        droneGain.connect(this.fxBus);
+
+        // Ethereal chord pad
+        this.padGain = this.ctx.createGain();
+        this.padGain.gain.value = 0.055;
+        const padFilter = this.ctx.createBiquadFilter();
+        padFilter.type = "lowpass";
+        padFilter.frequency.value = 620;
+        [220.0, 261.63, 329.63].forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          o.type = "sine";
+          o.frequency.value = f;
+          o.detune.value = (i - 1) * 5;
+          o.connect(padFilter);
+          o.start();
+        });
+        padFilter.connect(this.padGain);
+        this.padGain.connect(this.fxBus);
+
+        this.sub.start();
+        this.oscA.start();
+        this.oscB.start();
+        lfo.start();
+      }
+
+      async toggle() {
+        this.init();
+        if (!this.ctx) return false;
+        if (this.ctx.state === "suspended") {
+          await this.ctx.resume();
+        }
+        this.enabled = !this.enabled;
+        const now = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(now);
+        this.master.gain.setTargetAtTime(this.enabled ? 0.65 : 0.0001, now, 0.28);
+        return this.enabled;
+      }
+
+      update(mass, spin, flare) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const pitchShift = 1.15 - mass * 0.22;
+        this.sub.frequency.setTargetAtTime(36.71 * pitchShift, now, 0.2);
+        this.oscA.frequency.setTargetAtTime(73.42 * pitchShift, now, 0.2);
+        this.oscB.frequency.setTargetAtTime(110.0 * pitchShift * (1 + spin * 0.015), now, 0.2);
+        this.droneFilter.frequency.setTargetAtTime(135 + spin * 130 + flare * 280, now, 0.15);
+      }
+
+      playLaunch(power = 0.5) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freq = this.scale[Math.floor(Math.random() * this.scale.length)];
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "triangle";
+        o.frequency.setValueAtTime(freq * 0.5, now);
+        o.frequency.exponentialRampToValueAtTime(freq * (1 + power * 0.5), now + 0.14);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.11 + power * 0.06, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+        o.connect(g);
+        g.connect(this.fxBus);
+        o.start(now);
+        o.stop(now + 0.95);
+      }
+
+      playChime(index = 0) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freq = this.scale[index % this.scale.length] * 2;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.09, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+        o.connect(g);
+        g.connect(this.fxBus);
+        o.start(now);
+        o.stop(now + 1.3);
+      }
+
+      playHorizonImpact(strength = 1.0) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(118 * strength, now);
+        o.frequency.exponentialRampToValueAtTime(28, now + 1.1);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(Math.min(0.45, 0.28 * strength), now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+        o.connect(g);
+        g.connect(this.fxBus);
+        o.start(now);
+        o.stop(now + 1.4);
+
+        // Shimmer overtone burst
+        const bufferSize = this.ctx.sampleRate * 0.45;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const nf = this.ctx.createBiquadFilter();
+        nf.type = "bandpass";
+        nf.frequency.setValueAtTime(900, now);
+        nf.frequency.exponentialRampToValueAtTime(160, now + 0.45);
+        nf.Q.value = 1.8;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.14 * Math.min(1.4, strength), now);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        noise.connect(nf);
+        nf.connect(ng);
+        ng.connect(this.fxBus);
+        noise.start(now);
+      }
+    }
+
+    const audio = new CosmicAudio();
+
+    // =========================================================================
+    // WEBGL RAYMARCHED BLACK HOLE + MULTI-PASS HDR BLOOM ENGINE
+    // =========================================================================
+    const glCanvas = document.getElementById("gl-canvas");
+    const gl = glCanvas.getContext("webgl", {
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true
+    }) || glCanvas.getContext("experimental-webgl", {
+      antialias: false,
+      preserveDrawingBuffer: true
+    });
+
+    const VERT_SRC = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    // Main Relativistic Geodesic Raymarching Fragment Shader
+    const SCENE_FRAG = `
+      precision highp float;
+      varying vec2 vUv;
+
+      uniform vec2 uRes;
+      uniform float uTime;
+      uniform float uMass;
+      uniform float uSpin;
+      uniform float uJets;
+      uniform float uFlare;
+      uniform float uWaveTime;
+      uniform float uWaveAmp;
+      uniform float uFov;
+      uniform vec3 uCamPos;
+      uniform vec3 uCamRight;
+      uniform vec3 uCamUp;
+      uniform vec3 uCamFwd;
+
+      uniform vec3 uHotColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uCoolColor;
+      uniform vec3 uJetColor;
+      uniform vec3 uNebulaA;
+      uniform vec3 uNebulaB;
+
+      // Fast deterministic hash
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+              mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+              mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+
+      const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
+
+      float fbm2(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 5; i++) {
+          v += a * noise2(p);
+          p = ROT * p * 2.04 + vec2(17.1, 31.7);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      float fbm3(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise3(p);
+          p = p * 2.05 + vec3(13.1, 7.7, 19.3);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // Crisp layered procedural starfield on bent sky sphere
+      vec3 starLayer(vec3 d, float scale, float density, float brightness) {
+        vec3 p = d * scale;
+        vec3 cell = floor(p);
+        vec3 f = fract(p) - 0.5;
+        float h = hash31(cell);
+        if (h < density) return vec3(0.0);
+        vec3 rnd = vec3(hash31(cell + 1.3), hash31(cell + 7.1), hash31(cell + 13.7)) - 0.5;
+        float dist = length(f - rnd * 0.55);
+        float size = mix(0.045, 0.115, pow(max(hash31(cell + 23.1), 0.0001), 3.0));
+        float star = smoothstep(size, 0.0, dist);
+        star = pow(max(star, 0.0001), 2.2);
+        float twinkle = 0.8 + 0.2 * sin(uTime * (1.2 + hash31(cell + 3.9) * 3.0) + h * 100.0);
+        // Spectral star color (O/B blue -> A white -> G yellow -> M orange)
+        float temp = hash31(cell + 41.2);
+        vec3 sCol = mix(vec3(0.62, 0.80, 1.0), vec3(1.0, 0.96, 0.90), smoothstep(0.0, 0.55, temp));
+        sCol = mix(sCol, vec3(1.0, 0.72, 0.44), smoothstep(0.55, 1.0, temp));
+        return sCol * star * twinkle * brightness * (0.6 + 1.4 * pow(max(hash31(cell + 9.4), 0.0001), 4.0));
+      }
+
+      vec3 sampleCosmos(vec3 d) {
+        d = normalize(d);
+        // Tilted galactic plane
+        vec3 g = normalize(vec3(d.x * 0.92 + d.y * 0.38, d.y * 0.90 - d.x * 0.35 + d.z * 0.18, d.z * 0.96));
+        float band = exp(-abs(g.y) * 5.2);
+        float n1 = fbm3(g * 3.2 + vec3(1.5, 0.0, 2.3));
+        float n2 = fbm3(g * 6.5 + vec3(4.1, 2.7, -1.2));
+        float dust = smoothstep(0.32, 0.72, n2) * exp(-abs(g.y) * 9.0);
+
+        vec3 col = mix(vec3(0.004, 0.006, 0.014), uNebulaA, band * smoothstep(0.25, 0.82, n1) * 0.88);
+        col += uNebulaB * band * smoothstep(0.45, 0.9, n1 * n2 * 1.9) * 0.9;
+        col *= (1.0 - dust * 0.65);
+
+        // Deep glowing galactic core haze
+        float core = exp(-length(g.yz - vec2(0.0, 0.08)) * 3.8) * smoothstep(-0.3, 0.9, g.x);
+        col += mix(uMidColor, vec3(0.8, 0.88, 1.0), 0.35) * core * 0.11;
+
+        // Multi-scale stars warped by Einstein lensing
+        col += starLayer(d, 38.0, 0.945, 2.4);
+        col += starLayer(d, 74.0, 0.955, 1.5);
+        col += starLayer(d, 132.0, 0.965, 0.85);
+        return col;
+      }
+
+      // Accretion disk volumetric emission sample
+      vec3 sampleDisk(vec3 p, vec3 d, float rs, out float densityOut) {
+        float innerR = rs * 2.02;
+        float outerR = rs * 8.6;
+        float r = length(p.xz);
+        densityOut = 0.0;
+
+        if (r < innerR * 0.86 || r > outerR * 1.06) return vec3(0.0);
+
+        float radialNorm = clamp((r - innerR) / (outerR - innerR), 0.0, 1.0);
+        // Flared disk thickness (thin near ISCO, slightly thicker outside)
+        float halfH = rs * mix(0.085, 0.42, pow(max(radialNorm, 0.0001), 1.15));
+        float vert = exp(- (p.y * p.y) / (halfH * halfH));
+        if (vert < 0.015) return vec3(0.0);
+
+        // Keplerian differential swirl
+        float omega = (0.65 + uSpin * 1.25) * pow(max(r / innerR, 0.6), -1.32);
+        float angle = atan(p.z, p.x);
+        float spiral = angle + log(max(r, 0.1)) * (3.2 + uSpin * 2.2) - uTime * omega;
+
+        // Seamless wrapping polar noise via cos/sin
+        vec2 ringUV = vec2(cos(spiral), sin(spiral)) * (1.7 + radialNorm * 2.6);
+        float bands = fbm2(vec2(r * 2.1 - uTime * 0.25, radialNorm * 7.0));
+        float turb = fbm2(ringUV + vec2(r * 0.9, -uTime * 0.35 * (0.6 + uSpin)));
+        float fine = noise2(vec2(spiral * 3.0, r * 4.5));
+
+        float filaments = smoothstep(0.18, 0.88, turb * 0.65 + bands * 0.35) * (0.62 + 0.55 * fine);
+        // Concentric bright plasma rings
+        float rings = 0.65 + 0.35 * sin(r * 5.2 - uTime * 0.9 + turb * 3.5);
+
+        // Smooth inner plunge & outer fade
+        float innerFade = smoothstep(innerR * 0.86, innerR * 1.22, r);
+        float outerFade = 1.0 - smoothstep(outerR * 0.42, outerR * 1.04, r);
+        outerFade = pow(outerFade, 1.15);
+
+        // Gravitational wave ripple when a star falls in
+        float waveBoost = 0.0;
+        if (uWaveAmp > 0.005) {
+          float age = uTime - uWaveTime;
+          if (age > 0.0 && age < 6.0) {
+            float waveR = innerR + age * 2.6 * rs;
+            float ringW = exp(-pow((r - waveR) / (0.65 * rs), 2.0));
+            waveBoost = ringW * uWaveAmp * exp(-age * 0.55);
+          }
+        }
+
+        // Relativistic Doppler beaming & redshift
+        vec3 velDir = normalize(vec3(-p.z, 0.0, p.x));
+        float doppler = dot(velDir, -d);
+        float beam = pow(max(0.26, 1.0 + doppler * (0.44 + uSpin * 0.32)), 2.05);
+        float gravRed = sqrt(clamp(1.0 - rs / max(r, rs * 1.01), 0.12, 1.0));
+
+        // Temperature color ramp
+        float heat = clamp(
+          (1.0 - pow(radialNorm, 0.68)) * 0.92 +
+          filaments * 0.25 +
+          doppler * 0.16 * (0.5 + uSpin * 0.5) +
+          uFlare * 0.22 +
+          waveBoost * 0.55,
+          0.0, 1.35
+        );
+
+        vec3 col = mix(uCoolColor, uMidColor, smoothstep(0.08, 0.58, heat));
+        col = mix(col, uHotColor, smoothstep(0.55, 1.08, heat));
+        col += vec3(1.0, 0.98, 0.94) * waveBoost * 1.8;
+
+        // Extra incandescent photon inner lip
+        float innerRim = exp(-pow((r - innerR * 1.08) / (rs * 0.36), 2.0));
+        col += uHotColor * innerRim * (0.9 + uFlare * 0.85);
+
+        float dens = vert * innerFade * outerFade * (0.28 + 1.15 * filaments) * rings;
+        densityOut = dens * (0.52 + waveBoost * 0.5);
+        return col * dens * beam * (0.72 + 0.55 * gravRed) * (1.12 + uFlare * 0.58);
+      }
+
+      void main() {
+        vec2 ndc = (vUv * 2.0 - 1.0);
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        float tanHalf = tan(radians(uFov) * 0.5);
+
+        vec3 ro = uCamPos;
+        vec3 rd = normalize(
+          uCamFwd +
+          uCamRight * (ndc.x * aspect * tanHalf) +
+          uCamUp * (ndc.y * tanHalf)
+        );
+
+        float rs = uMass;
+        vec3 p = ro;
+        vec3 v = rd;
+
+        // Specific angular momentum squared (conserved in Schwarzschild metric)
+        vec3 hVec = cross(p, v);
+        float h2 = dot(hVec, hVec);
+
+        vec3 accum = vec3(0.0);
+        float transmittance = 1.0;
+        bool swallowed = false;
+        float minR = 1e6;
+        float prevY = p.y;
+
+        for (int i = 0; i < 96; i++) {
+          float r2 = dot(p, p);
+          float r = sqrt(r2);
+          minR = min(minR, r);
+
+          // Event Horizon hit
+          if (r < rs * 1.02) {
+            swallowed = true;
+            break;
+          }
+
+          // Escape check
+          if (r > 38.0 && dot(p, v) > 0.0) break;
+
+          // Adaptive step size (tighter near horizon and equatorial disk)
+          float ds = clamp((r - rs * 0.92) * 0.095, 0.05 * rs, 1.35);
+          if (r < rs * 10.5) {
+            float diskDist = abs(p.y);
+            ds = min(ds, max(0.055 * rs, diskDist * 0.34 + 0.04 * rs));
+          }
+
+          // Exact Schwarzschild null geodesic bending acceleration:
+          // a = -1.5 * rs * h^2 * p / r^5
+          vec3 accel = (-1.5 * rs * h2 / (r2 * r2 * r)) * p;
+          vec3 vMid = normalize(v + accel * (ds * 0.5));
+          vec3 nextP = p + vMid * ds;
+          v = normalize(v + accel * ds);
+
+          // Volumetric accretion disk sampling
+          if (abs(p.y) < rs * 1.25 && r < rs * 9.5) {
+            float dOut;
+            vec3 dCol = sampleDisk(p, v, rs, dOut);
+            float alpha = 1.0 - exp(-dOut * ds * 1.35);
+            accum += transmittance * dCol * ds * 1.35;
+            transmittance *= (1.0 - alpha * 0.62);
+          }
+
+          // Midplane crossing anti-aliasing boost (prevents banding when nearly edge-on)
+          if (prevY * nextP.y <= 0.0) {
+            float tCross = abs(prevY) / max(abs(prevY - nextP.y), 1e-4);
+            vec3 pCross = mix(p, nextP, tCross);
+            float dOutC;
+            vec3 cCol = sampleDisk(pCross, v, rs, dOutC);
+            accum += transmittance * cCol * 0.19;
+            transmittance *= (1.0 - min(0.55, dOutC * 0.22));
+          }
+
+          // Relativistic Twin Polar Jets
+          if (uJets > 0.02 && abs(p.y) > rs * 0.85 && abs(p.y) < rs * 14.5) {
+            float ay = abs(p.y);
+            float coneR = rs * (0.26 + ay * 0.135);
+            float rho = length(p.xz);
+            if (rho < coneR * 1.45) {
+              float radial = exp(-pow(rho / coneR, 2.1));
+              float axial = exp(-ay / (rs * 7.8)) * smoothstep(rs * 0.85, rs * 2.1, ay);
+              float swirl = atan(p.z, p.x) + ay * 0.9 - uTime * (4.2 + uSpin * 2.5) * sign(p.y);
+              float jNoise = noise2(vec2(swirl * 2.0, ay * 1.3 - uTime * 5.0 * sign(p.y)));
+              float jetStr = radial * axial * (0.45 + 0.85 * jNoise) * uJets * (1.0 + uFlare * 0.45);
+              accum += transmittance * uJetColor * jetStr * ds * 0.52;
+            }
+          }
+
+          if (transmittance < 0.025) break;
+          prevY = p.y;
+          p = nextP;
+        }
+
+        // Sharp glowing Einstein photon ring along grazing rays near r = 1.5 * rs
+        float ringDist = abs(minR - rs * 1.52) / rs;
+        float photonRing = exp(-ringDist * 26.0) * (swallowed ? 0.45 : 1.0);
+        float halo = exp(-max(0.0, minR - rs * 1.52) * 2.4 / rs) * (swallowed ? 0.0 : 1.0);
+        vec3 ringTint = mix(uMidColor, uHotColor, 0.72);
+        accum += ringTint * photonRing * (0.85 + uFlare * 0.65);
+        accum += mix(uCoolColor, uMidColor, 0.55) * halo * 0.22;
+
+        // Background cosmos & bent Einstein arcs
+        vec3 bg = swallowed ? vec3(0.0) : sampleCosmos(v);
+        vec3 color = accum + bg * transmittance;
+
+        // True full-range Reinhard HDR compression into RGBA8 [0, 1)
+        color = max(color, vec3(0.0));
+        vec3 encHdr = color / (1.0 + color);
+        gl_FragColor = vec4(encHdr, 1.0);
+      }
+    `;
+
+    // Bright-pass extract shader
+    const BRIGHT_FRAG = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      void main() {
+        vec3 pVal = texture2D(uTex, vUv).rgb;
+        vec3 hdr = pVal / max(1.0 - pVal, vec3(0.015));
+        float lum = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
+        float knee = smoothstep(0.42, 1.65, lum);
+        vec3 outCol = hdr * knee * 0.62;
+        gl_FragColor = vec4(outCol / (1.0 + outCol), 1.0);
+      }
+    `;
+
+    // Separable Gaussian Blur shader
+    const BLUR_FRAG = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      uniform vec2 uDir;
+      void main() {
+        vec3 sum = vec3(0.0);
+        sum += texture2D(uTex, vUv - 4.0 * uDir).rgb * 0.051;
+        sum += texture2D(uTex, vUv - 3.0 * uDir).rgb * 0.0918;
+        sum += texture2D(uTex, vUv - 2.0 * uDir).rgb * 0.12245;
+        sum += texture2D(uTex, vUv - 1.0 * uDir).rgb * 0.1531;
+        sum += texture2D(uTex, vUv).rgb * 0.1633;
+        sum += texture2D(uTex, vUv + 1.0 * uDir).rgb * 0.1531;
+        sum += texture2D(uTex, vUv + 2.0 * uDir).rgb * 0.12245;
+        sum += texture2D(uTex, vUv + 3.0 * uDir).rgb * 0.0918;
+        sum += texture2D(uTex, vUv + 4.0 * uDir).rgb * 0.051;
+        gl_FragColor = vec4(sum, 1.0);
+      }
+    `;
+
+    // Final ACES Filmic Composite + Anamorphic Streak + Chromatic Aberration + Grain
+    const COMP_FRAG = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uScene;
+      uniform sampler2D uBloom;
+      uniform float uExposure;
+      uniform float uAberration;
+      uniform float uAnamorphic;
+      uniform float uTime;
+      uniform vec3 uAccent;
+
+      vec3 unpackHDR(vec3 p) {
+        return p / max(1.0 - p, vec3(0.015));
+      }
+
+      vec3 acesFilm(vec3 x) {
+        const float a = 2.51;
+        const float b = 0.03;
+        const float c = 2.43;
+        const float d = 0.59;
+        const float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      float grain(vec2 uv) {
+        return fract(sin(dot(uv * vec2(12.9898, 78.233) + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      }
+
+      void main() {
+        vec2 centered = vUv - 0.5;
+        float dist = length(centered);
+
+        // Subtle radial chromatic aberration
+        vec3 sPacked;
+        if (uAberration > 0.5) {
+          vec2 ca = centered * dist * 0.0085;
+          sPacked.r = texture2D(uScene, vUv + ca).r;
+          sPacked.g = texture2D(uScene, vUv).g;
+          sPacked.b = texture2D(uScene, vUv - ca).b;
+        } else {
+          sPacked = texture2D(uScene, vUv).rgb;
+        }
+
+        vec3 sceneCol = unpackHDR(sPacked);
+        vec3 bloomCol = unpackHDR(texture2D(uBloom, vUv).rgb);
+
+        // Horizontal Interstellar-style anamorphic lens flare
+        vec3 streak = vec3(0.0);
+        if (uAnamorphic > 0.5) {
+          for (int i = -4; i <= 4; i++) {
+            float off = float(i) * 0.055;
+            vec2 suv = vec2(vUv.x + off, vUv.y);
+            if (suv.x >= 0.0 && suv.x <= 1.0) {
+              float w = exp(-abs(float(i)) * 0.52);
+              streak += unpackHDR(texture2D(uBloom, suv).rgb) * w;
+            }
+          }
+          streak *= mix(vec3(1.0), uAccent, 0.45) * 0.055;
+        }
+
+        vec3 col = (sceneCol + bloomCol * 0.72 + streak) * uExposure;
+        col = acesFilm(col);
+        col = pow(col, vec3(1.0 / 2.2));
+
+        // Soft cinematic vignette
+        float vig = 1.0 - smoothstep(0.45, 1.02, dist * 1.18);
+        col *= mix(0.76, 1.0, vig);
+
+        // Micro film grain removes sky banding
+        col += grain(vUv * 800.0) * 0.011;
+
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error("Shader compile error:", gl.getShaderInfoLog(sh));
+        return null;
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+      const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error("Program link error:", gl.getProgramInfoLog(prog));
+        return null;
+      }
+      return prog;
+    }
+
+    let quadBuf, progScene, progBright, progBlur, progComp;
+    let fboScene = null, fboBloomA = null, fboBloomB = null;
+    let glReady = false;
+
+    function makeFBO(w, h) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { fbo, tex, w, h };
+    }
+
+    function destroyFBO(target) {
+      if (!target) return;
+      gl.deleteTexture(target.tex);
+      gl.deleteFramebuffer(target.fbo);
+    }
+
+    function initGL() {
+      if (!gl) return;
+      quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      progScene = createProgram(VERT_SRC, SCENE_FRAG);
+      progBright = createProgram(VERT_SRC, BRIGHT_FRAG);
+      progBlur = createProgram(VERT_SRC, BLUR_FRAG);
+      progComp = createProgram(VERT_SRC, COMP_FRAG);
+      glReady = Boolean(progScene && progBright && progBlur && progComp);
+      resizeAll();
+    }
+
+    const uniforms = {
+      cache: new Map(),
+      loc(prog, name) {
+        const key = name + ":" + (prog === progScene ? "s" : prog === progBright ? "b" : prog === progBlur ? "l" : "c");
+        if (!this.cache.has(key)) this.cache.set(key, gl.getUniformLocation(prog, name));
+        return this.cache.get(key);
+      }
+    };
+
+    function bindQuad(prog) {
+      gl.useProgram(prog);
+      const aPos = gl.getAttribLocation(prog, "aPos");
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    }
+
+    // =========================================================================
+    // CANVAS 2D OVERLAY: 3D-PROJECTED ORBITAL PHYSICS & PARTICLES
+    // =========================================================================
+    const fxCanvas = document.getElementById("fx-canvas");
+    const fx = fxCanvas.getContext("2d");
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeAll() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      fxCanvas.width = Math.floor(viewW * dpr);
+      fxCanvas.height = Math.floor(viewH * dpr);
+      fx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Keep panel cleanly below top-right controls at every viewport width
+      const tr = document.querySelector(".top-right");
+      const panelEl = document.getElementById("panel");
+      if (tr && panelEl) {
+        panelEl.style.top = Math.ceil(tr.getBoundingClientRect().bottom + 10) + "px";
+      }
+
+      if (!glReady) return;
+      const scale = state.qualityOverride > 0 ? state.qualityOverride : state.renderScale;
+      const rw = Math.max(320, Math.floor(viewW * scale));
+      const rh = Math.max(180, Math.floor(viewH * scale));
+      glCanvas.width = rw;
+      glCanvas.height = rh;
+
+      destroyFBO(fboScene);
+      destroyFBO(fboBloomA);
+      destroyFBO(fboBloomB);
+      fboScene = makeFBO(rw, rh);
+      const bw = Math.max(160, Math.floor(rw * 0.45));
+      const bh = Math.max(90, Math.floor(rh * 0.45));
+      fboBloomA = makeFBO(bw, bh);
+      fboBloomB = makeFBO(bw, bh);
+    }
+
+    // Project 3D world point to screen coords with black-hole shadow occlusion!
+    function project3D(p) {
+      const rel = v3.sub(p, cam.pos);
+      const z = v3.dot(rel, cam.fwd);
+      if (z <= 0.15) return null;
+      const x = v3.dot(rel, cam.right);
+      const y = v3.dot(rel, cam.up);
+      const tanHalf = Math.tan((state.fovDeg * Math.PI) / 360);
+      const scale = (viewH * 0.5) / (z * tanHalf);
+      const sx = viewW * 0.5 + x * scale;
+      const sy = viewH * 0.5 - y * scale;
+
+      // Exact ray-sphere occlusion against black hole shadow (r ≈ 1.48 * rs visually)
+      const oc = cam.pos;
+      const rd = v3.norm(rel);
+      const b = v3.dot(oc, rd);
+      const shadowR = state.mass * 1.42;
+      const c = v3.dot(oc, oc) - shadowR * shadowR;
+      const disc = b * b - c;
+      let occluded = false;
+      if (disc > 0) {
+        const tHit = -b - Math.sqrt(disc);
+        const distP = v3.len(rel);
+        if (tHit > 0 && tHit < distP) occluded = true;
+      }
+
+      return { x: sx, y: sy, z, scale, occluded };
+    }
+
+    // Convert screen pointer to world point on orbital equatorial plane (y = 0)
+    function screenToEquatorial(sx, sy) {
+      const nx = (sx / viewW) * 2 - 1;
+      const ny = -(sy / viewH) * 2 + 1;
+      const aspect = viewW / Math.max(viewH, 1);
+      const tanHalf = Math.tan((state.fovDeg * Math.PI) / 360);
+      const rd = v3.norm([
+        cam.fwd[0] + cam.right[0] * nx * aspect * tanHalf + cam.up[0] * ny * tanHalf,
+        cam.fwd[1] + cam.right[1] * nx * aspect * tanHalf + cam.up[1] * ny * tanHalf,
+        cam.fwd[2] + cam.right[2] * nx * aspect * tanHalf + cam.up[2] * ny * tanHalf
+      ]);
+      if (Math.abs(rd[1]) < 0.05) {
+        return v3.add(cam.pos, v3.mul(rd, cam.dist));
+      }
+      const t = -cam.pos[1] / rd[1];
+      if (t < 1.5 || t > 40) {
+        return v3.add(cam.pos, v3.mul(rd, Math.min(Math.max(t, 6), 16)));
+      }
+      return v3.add(cam.pos, v3.mul(rd, t));
+    }
+
+    // =========================================================================
+    // PHYSICS: ORBITAL BODIES, TIDAL SPAGHETTIFICATION & SHOCKWAVES
+    // =========================================================================
+    const G = 16.0;
+    const bodies = [];
+    const sparks = [];
+    const waves = [];
+
+    function pickStarColor() {
+      const pal = PRESETS[state.presetKey].starPalette;
+      return pal[Math.floor(Math.random() * pal.length)];
+    }
+
+    function createBody(pos, vel, opts = {}) {
+      if (bodies.length > 95) bodies.shift();
+      const body = {
+        pos: [...pos],
+        vel: [...vel],
+        radius: opts.radius || 0.14,
+        mass: opts.mass || 0.08,
+        color: opts.color || pickStarColor(),
+        kind: opts.kind || "star", // star | comet | shard | core
+        life: opts.life ?? 9999,
+        maxLife: opts.life ?? 9999,
+        trail: [],
+        angleAccum: 0,
+        lastAngle: Math.atan2(pos[2], pos[0]),
+        orbitsCompleted: 0,
+        periapsisRewarded: false,
+        stretch: 1
+      };
+      bodies.push(body);
+      return body;
+    }
+
+    function spawnOrbitalBody(kind = "star", customPos = null, customVel = null) {
+      const r = customPos ? v3.len(customPos) : (3.4 + Math.random() * 5.2) * Math.max(0.85, state.mass * 0.92);
+      const ang = Math.random() * Math.PI * 2;
+      const incl = kind === "comet" ? (Math.random() - 0.5) * 0.95 : (Math.random() - 0.5) * 0.28;
+      const pos = customPos || [
+        Math.cos(ang) * r,
+        Math.sin(incl) * r * 0.45,
+        Math.sin(ang) * r
+      ];
+      // Circular orbital speed v = sqrt(G * M / r)
+      const vCirc = Math.sqrt((G * state.mass) / Math.max(v3.len(pos), 1.0));
+      const tang = v3.norm([-pos[2], pos[1] * 0.15, pos[0]]);
+      const speedFactor = kind === "comet" ? 0.72 + Math.random() * 0.36 : 0.93 + Math.random() * 0.16;
+      const vel = customVel || v3.mul(tang, vCirc * speedFactor);
+
+      const b = createBody(pos, vel, {
+        kind,
+        radius: kind === "comet" ? 0.085 : kind === "core" ? 0.18 : 0.12 + Math.random() * 0.06,
+        mass: kind === "comet" ? 0.03 : kind === "core" ? 0.15 : 0.11,
+        color: kind === "comet" ? "#9ff2ff" : kind === "core" ? "#ffffff" : pickStarColor(),
+        life: kind === "shard" ? 18 : 9999
+      });
+      audio.playLaunch(kind === "core" ? 0.9 : 0.45);
+      return b;
+    }
+
+    function spawnBinary() {
+      const r = (4.8 + Math.random() * 2.5) * Math.max(0.9, state.mass * 0.95);
+      const ang = Math.random() * Math.PI * 2;
+      const center = [Math.cos(ang) * r, (Math.random() - 0.5) * 0.8, Math.sin(ang) * r];
+      const vOrb = Math.sqrt((G * state.mass) / r);
+      const tang = v3.norm([-center[2], 0, center[0]]);
+      const vBase = v3.mul(tang, vOrb * 0.99);
+      const sep = 0.52;
+      const binV = 1.45;
+      const perp = v3.norm(center);
+      const cA = v3.add(center, v3.mul(perp, sep * 0.5));
+      const cB = v3.sub(center, v3.mul(perp, sep * 0.5));
+      createBody(cA, v3.add(vBase, v3.mul(tang, binV)), { radius: 0.16, mass: 0.35, color: "#7be7ff", kind: "star" });
+      createBody(cB, v3.sub(vBase, v3.mul(tang, binV)), { radius: 0.14, mass: 0.35, color: "#ffb86c", kind: "star" });
+      audio.playChime(2);
+      toast("Двойная звезда вышла на орбиту");
+    }
+
+    function detonateSupernova() {
+      const count = 46;
+      const baseR = (3.1 + Math.random() * 1.4) * state.mass;
+      const baseAng = Math.random() * Math.PI * 2;
+      const origin = [Math.cos(baseAng) * baseR, (Math.random() - 0.5) * 1.1, Math.sin(baseAng) * baseR];
+      const vCirc = Math.sqrt((G * state.mass) / v3.len(origin));
+      const tang = v3.norm([-origin[2], 0, origin[0]]);
+      const vBase = v3.mul(tang, vCirc * 0.85);
+
+      for (let i = 0; i < count; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = (Math.random() - 0.5) * Math.PI;
+        const spd = 1.1 + Math.random() * 2.7;
+        const dv = [
+          Math.cos(theta) * Math.cos(phi) * spd,
+          Math.sin(phi) * spd * 0.55,
+          Math.sin(theta) * Math.cos(phi) * spd
+        ];
+        createBody(
+          v3.add(origin, v3.mul(dv, 0.08)),
+          v3.add(vBase, dv),
+          {
+            kind: "shard",
+            radius: 0.055 + Math.random() * 0.06,
+            mass: 0.01,
+            color: i % 3 === 0 ? "#ffffff" : pickStarColor(),
+            life: 16 + Math.random() * 16
+          }
+        );
+      }
+
+      spawnShockwave(origin, "#ffd596", 3.4);
+      for (let i = 0; i < 60; i++) {
+        sparks.push({
+          pos: [...origin],
+          vel: [(Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9],
+          life: 0.7 + Math.random() * 1.1,
+          maxLife: 1.8,
+          color: i % 2 === 0 ? "#ffffff" : PRESETS[state.presetKey].accent,
+          size: 1.5 + Math.random() * 2.8
+        });
+      }
+
+      state.flare = Math.min(2.6, state.flare + 1.35);
+      state.waveTime = state.simTime;
+      state.waveAmp = 1.35;
+      state.shake = Math.min(1.6, state.shake + 0.9);
+      audio.playHorizonImpact(1.45);
+      toast("Сверхновая! Гравитационная волна");
+    }
+
+    function spawnShockwave(pos, color, maxR = 4.2) {
+      waves.push({ pos: [...pos], color, r: 0.25, maxR, life: 1.0 });
+    }
+
+    function accelAt(pos, selfIdx = -1) {
+      const r2 = pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2];
+      const r = Math.sqrt(r2) + 1e-4;
+      // Pseudo-Newtonian Paczyński–Wiita potential mimics GR ISCO & precession!
+      const rs = state.mass * 1.05;
+      const denom = Math.max(0.28, r - rs * 0.52);
+      const gm = (G * state.mass) / (denom * denom * r);
+      let ax = -pos[0] * gm;
+      let ay = -pos[1] * gm;
+      let az = -pos[2] * gm;
+
+      // Subtle Kerr frame-dragging swirl near horizon
+      if (state.spin > 0.01 && r < rs * 7.5) {
+        const drag = (state.spin * 1.8 * rs) / (r2 * r + 1.0);
+        ax += -pos[2] * drag;
+        az += pos[0] * drag;
+      }
+
+      if (state.nbody && selfIdx >= 0) {
+        for (let j = 0; j < bodies.length; j++) {
+          if (j === selfIdx) continue;
+          const o = bodies[j];
+          if (o.kind === "shard") continue;
+          const dx = o.pos[0] - pos[0];
+          const dy = o.pos[1] - pos[1];
+          const dz = o.pos[2] - pos[2];
+          const d2 = dx * dx + dy * dy + dz * dz + 0.14;
+          const f = (o.mass * 2.8) / (d2 * Math.sqrt(d2));
+          ax += dx * f;
+          ay += dy * f;
+          az += dz * f;
+        }
+      }
+      return [ax, ay, az];
+    }
+
+    function stepPhysics(dt) {
+      const substeps = 2;
+      const h = dt / substeps;
+      const horizonR = state.mass * 1.12;
+      const rocheR = state.mass * 2.45;
+
+      for (let s = 0; s < substeps; s++) {
+        for (let i = bodies.length - 1; i >= 0; i--) {
+          const b = bodies[i];
+          // Velocity Verlet / midpoint integration
+          const a1 = accelAt(b.pos, i);
+          const vMid = [b.vel[0] + a1[0] * h * 0.5, b.vel[1] + a1[1] * h * 0.5, b.vel[2] + a1[2] * h * 0.5];
+          const pNext = [b.pos[0] + vMid[0] * h, b.pos[1] + vMid[1] * h, b.pos[2] + vMid[2] * h];
+          const a2 = accelAt(pNext, i);
+          b.vel[0] += (a1[0] + a2[0]) * 0.5 * h;
+          b.vel[1] += (a1[1] + a2[1]) * 0.5 * h;
+          b.vel[2] += (a1[2] + a2[2]) * 0.5 * h;
+          b.pos = pNext;
+
+          const r = v3.len(b.pos);
+          // Tidal disruption / spaghettification
+          if (r < rocheR && b.kind !== "shard") {
+            b.stretch = 1 + (rocheR - r) / rocheR * 2.4;
+            if (Math.random() < 0.45) {
+              const tang = v3.norm([-b.pos[2], 0, b.pos[0]]);
+              sparks.push({
+                pos: [...b.pos],
+                vel: v3.add(v3.mul(b.vel, 0.72), v3.mul(tang, (Math.random() - 0.5) * 1.2)),
+                life: 0.45 + Math.random() * 0.55,
+                maxLife: 1.0,
+                color: b.color,
+                size: 1.4 + Math.random() * 2.0
+              });
+            }
+          } else {
+            b.stretch = 1;
+          }
+
+          // Event Horizon crossing
+          if (r < horizonR) {
+            state.eaten++;
+            state.flare = Math.min(2.6, state.flare + (b.kind === "shard" ? 0.08 : 0.72));
+            if (b.kind !== "shard") {
+              state.waveTime = state.simTime;
+              state.waveAmp = Math.min(1.4, state.waveAmp + 0.65);
+              state.shake = Math.min(1.4, state.shake + 0.42);
+              spawnShockwave([0, 0, 0], PRESETS[state.presetKey].accent, 5.2 * state.mass);
+              audio.playHorizonImpact(0.75 + Math.random() * 0.35);
+              if (state.mode === "game" && b.kind === "core") {
+                state.gameCombo = 1;
+                toast("Ядро поглощено горизонтом! Комбо сброшено");
+              }
+            }
+            for (let k = 0; k < (b.kind === "shard" ? 3 : 16); k++) {
+              sparks.push({
+                pos: v3.mul(v3.norm(b.pos), horizonR * 1.15),
+                vel: [(Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 3.2, (Math.random() - 0.5) * 4.5],
+                life: 0.5 + Math.random() * 0.6,
+                maxLife: 1.1,
+                color: b.color,
+                size: 1.5 + Math.random() * 2.5
+              });
+            }
+            bodies.splice(i, 1);
+            continue;
+          }
+
+          // Escape cleanup
+          if (r > 36) {
+            bodies.splice(i, 1);
+            continue;
+          }
+
+          // Orbit completion tracker (for challenge mode & audio chimes!)
+          const ang = Math.atan2(b.pos[2], b.pos[0]);
+          let da = ang - b.lastAngle;
+          if (da > Math.PI) da -= Math.PI * 2;
+          if (da < -Math.PI) da += Math.PI * 2;
+          b.lastAngle = ang;
+          b.angleAccum += da;
+          if (Math.abs(b.angleAccum) >= Math.PI * 2) {
+            b.angleAccum = 0;
+            b.orbitsCompleted++;
+            if (state.mode === "game" && b.kind === "core") {
+              const skimBonus = r < state.mass * 4.2 ? 2 : 1;
+              const pts = 100 * state.gameCombo * skimBonus;
+              state.gameScore += pts;
+              state.gameCombo = Math.min(12, state.gameCombo + 1);
+              state.comboTimer = 8.0;
+              if (state.gameScore > state.gameBest) {
+                state.gameBest = state.gameScore;
+                localStorage.setItem("aether_best_score", String(state.gameBest));
+              }
+              audio.playChime(state.gameCombo);
+              toast(`+${pts} · Орбитальный захват${skimBonus > 1 ? " (СКИМ!)" : ""}`);
+            }
+          }
+        }
+      }
+
+      // Record trails & expire shards
+      for (let i = bodies.length - 1; i >= 0; i--) {
+        const b = bodies[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          bodies.splice(i, 1);
+          continue;
+        }
+        const maxTrail = b.kind === "shard" ? 18 : b.kind === "comet" ? 42 : 34;
+        b.trail.push([...b.pos]);
+        if (b.trail.length > maxTrail) b.trail.shift();
+      }
+
+      // Sparks
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.life -= dt;
+        if (sp.life <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        const a = accelAt(sp.pos, -1);
+        sp.vel[0] += a[0] * dt * 0.4;
+        sp.vel[1] += a[1] * dt * 0.4;
+        sp.vel[2] += a[2] * dt * 0.4;
+        sp.pos[0] += sp.vel[0] * dt;
+        sp.pos[1] += sp.vel[1] * dt;
+        sp.pos[2] += sp.vel[2] * dt;
+      }
+
+      // Shockwaves
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        w.life -= dt * 1.15;
+        w.r += (w.maxR - w.r) * Math.min(1, dt * 4.5);
+        if (w.life <= 0) waves.splice(i, 1);
+      }
+
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0 && state.gameCombo > 1) state.gameCombo = 1;
+      }
+
+      state.flare *= Math.exp(-dt * 1.8);
+      state.waveAmp *= Math.exp(-dt * 0.7);
+    }
+
+    // Trajectory prediction for slingshot aiming
+    function predictOrbit(startPos, startVel) {
+      const pts = [];
+      let p = [...startPos];
+      let v = [...startVel];
+      const dt = 0.045;
+      let outcome = "orbit"; // orbit | crash | escape
+      const horizonR = state.mass * 1.12;
+      for (let i = 0; i < 115; i++) {
+        const a = accelAt(p, -1);
+        v = [v[0] + a[0] * dt, v[1] + a[1] * dt, v[2] + a[2] * dt];
+        p = [p[0] + v[0] * dt, p[1] + v[1] * dt, p[2] + v[2] * dt];
+        pts.push([...p]);
+        const r = v3.len(p);
+        if (r < horizonR) { outcome = "crash"; break; }
+        if (r > 22) { outcome = "escape"; break; }
+      }
+      return { pts, outcome };
+    }
+
+    function renderFX() {
+      fx.clearRect(0, 0, viewW, viewH);
+
+      // Challenge mode target orbital ring
+      if (state.mode === "game") {
+        const targetR = 4.6 * state.mass;
+        fx.save();
+        fx.beginPath();
+        let started = false;
+        for (let i = 0; i <= 72; i++) {
+          const a = (i / 72) * Math.PI * 2;
+          const pr = project3D([Math.cos(a) * targetR, 0, Math.sin(a) * targetR]);
+          if (!pr || pr.occluded) { started = false; continue; }
+          if (!started) { fx.moveTo(pr.x, pr.y); started = true; }
+          else fx.lineTo(pr.x, pr.y);
+        }
+        fx.strokeStyle = "rgba(92, 225, 255, 0.28)";
+        fx.setLineDash([7, 7]);
+        fx.lineWidth = 1.4;
+        fx.stroke();
+        fx.restore();
+      }
+
+      // 3D Shockwaves
+      for (const w of waves) {
+        fx.save();
+        fx.beginPath();
+        let started = false;
+        for (let i = 0; i <= 56; i++) {
+          const a = (i / 56) * Math.PI * 2;
+          const pt = [w.pos[0] + Math.cos(a) * w.r, w.pos[1], w.pos[2] + Math.sin(a) * w.r];
+          const pr = project3D(pt);
+          if (!pr) { started = false; continue; }
+          if (!started) { fx.moveTo(pr.x, pr.y); started = true; }
+          else fx.lineTo(pr.x, pr.y);
+        }
+        fx.globalAlpha = Math.max(0, w.life * 0.65);
+        fx.strokeStyle = w.color;
+        fx.lineWidth = 2.2;
+        fx.stroke();
+        fx.restore();
+      }
+
+      // Trails
+      if (state.showTrails) {
+        fx.save();
+        fx.lineCap = "round";
+        for (const b of bodies) {
+          if (b.trail.length < 2) continue;
+          const alphaFade = Math.min(1, b.life / 3);
+          for (let i = 1; i < b.trail.length; i++) {
+            const p0 = project3D(b.trail[i - 1]);
+            const p1 = project3D(b.trail[i]);
+            if (!p0 || !p1 || p1.occluded) continue;
+            const t = i / b.trail.length;
+            fx.globalAlpha = t * t * (b.kind === "shard" ? 0.55 : 0.72) * alphaFade;
+            fx.strokeStyle = b.color;
+            fx.lineWidth = Math.max(0.8, t * b.radius * p1.scale * 1.15);
+            fx.beginPath();
+            fx.moveTo(p0.x, p0.y);
+            fx.lineTo(p1.x, p1.y);
+            fx.stroke();
+          }
+        }
+        fx.restore();
+      }
+
+      // Bodies sorted back-to-front
+      const drawList = bodies
+        .map((b) => ({ b, p: project3D(b.pos) }))
+        .filter((item) => item.p && !item.p.occluded)
+        .sort((a, b) => b.p.z - a.p.z);
+
+      fx.save();
+      fx.globalCompositeOperation = "lighter";
+      for (const { b, p } of drawList) {
+        const sr = Math.max(1.8, b.radius * p.scale * 0.9);
+        const alpha = Math.min(1, b.life / 2.5);
+
+        // Glow halo
+        const grad = fx.createRadialGradient(p.x, p.y, 0, p.x, p.y, sr * 4.2);
+        grad.addColorStop(0, "#ffffff");
+        grad.addColorStop(0.28, b.color);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        fx.globalAlpha = alpha * (b.kind === "core" ? 1.0 : 0.9);
+        fx.fillStyle = grad;
+        fx.beginPath();
+        fx.arc(p.x, p.y, sr * 4.2, 0, Math.PI * 2);
+        fx.fill();
+
+        // Crisp core (stretched if undergoing tidal disruption)
+        fx.globalAlpha = alpha;
+        fx.fillStyle = "#ffffff";
+        if (b.stretch > 1.08) {
+          const pv = project3D(v3.add(b.pos, v3.mul(v3.norm(b.vel), 0.3)));
+          const ang = pv ? Math.atan2(pv.y - p.y, pv.x - p.x) : 0;
+          fx.save();
+          fx.translate(p.x, p.y);
+          fx.rotate(ang);
+          fx.beginPath();
+          fx.ellipse(0, 0, sr * b.stretch * 1.15, sr * 0.55, 0, 0, Math.PI * 2);
+          fx.fill();
+          fx.restore();
+        } else {
+          fx.beginPath();
+          fx.arc(p.x, p.y, sr * 0.72, 0, Math.PI * 2);
+          fx.fill();
+        }
+      }
+
+      // Sparks
+      for (const sp of sparks) {
+        const p = project3D(sp.pos);
+        if (!p || p.occluded) continue;
+        const t = sp.life / sp.maxLife;
+        fx.globalAlpha = Math.max(0, t * 0.85);
+        fx.fillStyle = sp.color;
+        fx.beginPath();
+        fx.arc(p.x, p.y, sp.size * (0.4 + t * 0.8), 0, Math.PI * 2);
+        fx.fill();
+      }
+      fx.restore();
+
+      // Slingshot aim preview curve
+      if (pointer.draggingLaunch && pointer.launchStartWorld && pointer.launchVel) {
+        const pred = predictOrbit(pointer.launchStartWorld, pointer.launchVel);
+        const col = pred.outcome === "crash" ? "#ff5d8f" : pred.outcome === "escape" ? "#ffbe55" : "#5ce1ff";
+        const pStart = project3D(pointer.launchStartWorld);
+
+        fx.save();
+        if (pStart) {
+          fx.strokeStyle = col;
+          fx.globalAlpha = 0.78;
+          fx.lineWidth = 1.8;
+          fx.setLineDash([5, 5]);
+          fx.beginPath();
+          let started = false;
+          for (let i = 0; i < pred.pts.length; i++) {
+            const pr = project3D(pred.pts[i]);
+            if (!pr) { started = false; continue; }
+            if (!started) { fx.moveTo(pr.x, pr.y); started = true; }
+            else fx.lineTo(pr.x, pr.y);
+          }
+          fx.stroke();
+          fx.setLineDash([]);
+
+          // Launch origin orb
+          fx.globalAlpha = 1;
+          fx.fillStyle = "#fff";
+          fx.beginPath();
+          fx.arc(pStart.x, pStart.y, 5.5, 0, Math.PI * 2);
+          fx.fill();
+
+          // Pull handle line
+          fx.strokeStyle = "rgba(255,255,255,0.65)";
+          fx.lineWidth = 1.4;
+          fx.beginPath();
+          fx.moveTo(pStart.x, pStart.y);
+          fx.lineTo(pointer.x, pointer.y);
+          fx.stroke();
+
+          // Russian status pill near cursor
+          const label = pred.outcome === "crash" ? "ПАДЕНИЕ В ГОРИЗОНТ" : pred.outcome === "escape" ? "УЛЁТ" : "УСТОЙЧИВАЯ ОРБИТА";
+          fx.font = "600 10.5px ui-monospace, Consolas, monospace";
+          fx.fillStyle = col;
+          fx.textAlign = "center";
+          fx.fillText(label, pStart.x, pStart.y - 16);
+        }
+        fx.restore();
+      }
+    }
+
+    // =========================================================================
+    // POINTER & KEYBOARD INTERACTION
+    // =========================================================================
+    const stage = document.getElementById("stage");
+    const pointer = {
+      down: false,
+      draggingOrbit: false,
+      draggingLaunch: false,
+      lastX: 0,
+      lastY: 0,
+      x: 0,
+      y: 0,
+      launchStartWorld: null,
+      launchVel: null
+    };
+
+    stage.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    stage.addEventListener("pointerdown", (e) => {
+      if (e.target !== stage && e.target !== glCanvas && e.target !== fxCanvas) return;
+      stage.setPointerCapture(e.pointerId);
+      pointer.down = true;
+      pointer.lastX = pointer.x = e.clientX;
+      pointer.lastY = pointer.y = e.clientY;
+
+      const wantLaunch =
+        e.button === 2 ||
+        e.shiftKey ||
+        state.mode === "launch" ||
+        state.mode === "game";
+
+      if (wantLaunch) {
+        pointer.draggingLaunch = true;
+        pointer.launchStartWorld = screenToEquatorial(e.clientX, e.clientY);
+        const r = v3.len(pointer.launchStartWorld);
+        if (r < state.mass * 1.65) {
+          pointer.launchStartWorld = v3.mul(v3.norm(pointer.launchStartWorld), state.mass * 2.2);
+        }
+        pointer.launchVel = [0, 0, 0];
+      } else {
+        pointer.draggingOrbit = true;
+        stage.classList.add("dragging");
+      }
+    });
+
+    stage.addEventListener("pointermove", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      if (!pointer.down) return;
+
+      if (pointer.draggingOrbit) {
+        const dx = e.clientX - pointer.lastX;
+        const dy = e.clientY - pointer.lastY;
+        cam.targetYaw -= dx * 0.0055;
+        cam.targetPitch = Math.max(-1.15, Math.min(1.15, cam.targetPitch + dy * 0.0055));
+        pointer.lastX = e.clientX;
+        pointer.lastY = e.clientY;
+      } else if (pointer.draggingLaunch && pointer.launchStartWorld) {
+        const dragWorld = screenToEquatorial(e.clientX, e.clientY);
+        const delta = v3.sub(pointer.launchStartWorld, dragWorld);
+        pointer.launchVel = v3.mul(delta, 1.15);
+      }
+    });
+
+    function endPointer(e) {
+      if (pointer.draggingLaunch && pointer.launchStartWorld && pointer.launchVel) {
+        const spd = v3.len(pointer.launchVel);
+        if (spd > 0.25) {
+          const kind = state.mode === "game" ? "core" : "star";
+          spawnOrbitalBody(kind, pointer.launchStartWorld, pointer.launchVel);
+        } else {
+          // Quick click spawns into neat circular orbit
+          spawnOrbitalBody(state.mode === "game" ? "core" : "star", pointer.launchStartWorld);
+        }
+      }
+      pointer.down = false;
+      pointer.draggingOrbit = false;
+      pointer.draggingLaunch = false;
+      pointer.launchStartWorld = null;
+      pointer.launchVel = null;
+      stage.classList.remove("dragging");
+      if (e && e.pointerId != null) {
+        try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    }
+
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", endPointer);
+
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      cam.targetDist = Math.max(5.8, Math.min(26.0, cam.targetDist + e.deltaY * 0.011));
+    }, { passive: false });
+
+    // =========================================================================
+    // UI WIRING & PRESETS
+    // =========================================================================
+    const toastEl = document.getElementById("toast");
+    let toastTimer = null;
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    function updateSliderFill(el) {
+      const min = Number(el.min), max = Number(el.max), val = Number(el.value);
+      const pct = ((val - min) / (max - min)) * 100;
+      el.style.setProperty("--pct", pct.toFixed(1) + "%");
+    }
+
+    function applyPreset(key, showMsg = true) {
+      const p = PRESETS[key];
+      if (!p) return;
+      state.presetKey = key;
+      document.documentElement.style.setProperty("--accent", p.accent);
+      document.documentElement.style.setProperty("--accent-soft", p.accentSoft);
+      document.documentElement.style.setProperty("--accent-glow", p.accentGlow);
+      document.getElementById("preset-label").textContent = p.name;
+
+      document.querySelectorAll(".preset-pill").forEach((el) => {
+        el.classList.toggle("active", el.dataset.preset === key);
+      });
+
+      state.spin = p.spin;
+      state.jets = p.jets;
+      state.bloom = p.bloom;
+      syncSlider("s-spin", "v-spin", state.spin, (v) => v.toFixed(2));
+      syncSlider("s-jets", "v-jets", state.jets, (v) => v.toFixed(2));
+      syncSlider("s-bloom", "v-bloom", state.bloom, (v) => v.toFixed(2));
+
+      if (showMsg) {
+        audio.playChime(Object.keys(PRESETS).indexOf(key));
+        toast("Пресет: " + key.toUpperCase());
+      }
+    }
+
+    function syncSlider(id, valId, val, fmt) {
+      const el = document.getElementById(id);
+      el.value = String(val);
+      document.getElementById(valId).textContent = fmt(val);
+      updateSliderFill(el);
+    }
+
+    function bindSlider(id, valId, key, fmt) {
+      const el = document.getElementById(id);
+      updateSliderFill(el);
+      el.addEventListener("input", () => {
+        state[key] = Number(el.value);
+        document.getElementById(valId).textContent = fmt(state[key]);
+        updateSliderFill(el);
+      });
+    }
+
+    bindSlider("s-mass", "v-mass", "mass", (v) => v.toFixed(2) + "×");
+    bindSlider("s-spin", "v-spin", "spin", (v) => v.toFixed(2));
+    bindSlider("s-jets", "v-jets", "jets", (v) => v.toFixed(2));
+    bindSlider("s-bloom", "v-bloom", "bloom", (v) => v.toFixed(2));
+    bindSlider("s-time", "v-time", "timeScale", (v) => v.toFixed(2) + "×");
+
+    document.querySelectorAll(".preset-pill").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll("[data-mode]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mode === mode);
+      });
+      const gameHud = document.getElementById("game-hud");
+      gameHud.classList.toggle("active", mode === "game");
+      stage.classList.toggle("launch-mode", mode === "launch" || mode === "game");
+
+      const hint = document.getElementById("hint-line");
+      if (mode === "orbit") {
+        hint.textContent = "Тяните мышью для облёта · Shift + тянуть (или ПКМ) — рогатка с расчётом орбиты";
+      } else if (mode === "launch") {
+        hint.textContent = "Тяните в любую точку, чтобы запустить звезду по кривой орбите";
+      } else {
+        hint.textContent = "ВЫЗОВ: запускайте белые ядра на устойчивые орбиты и копите комбо!";
+        if (!bodies.some((b) => b.kind === "core")) {
+          spawnOrbitalBody("core");
+        }
+        toast("Режим «Вызов» активирован");
+      }
+    }
+
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    document.getElementById("act-star").addEventListener("click", () => spawnOrbitalBody("star"));
+    document.getElementById("act-comet").addEventListener("click", () => spawnOrbitalBody("comet"));
+    document.getElementById("act-binary").addEventListener("click", () => spawnBinary());
+    document.getElementById("act-nova").addEventListener("click", () => detonateSupernova());
+    document.getElementById("act-clear").addEventListener("click", () => {
+      bodies.length = 0;
+      sparks.length = 0;
+      toast("Пространство очищено");
+    });
+
+    document.getElementById("btn-audio").addEventListener("click", async (e) => {
+      const on = await audio.toggle();
+      state.audioEnabled = on;
+      e.currentTarget.classList.toggle("active", on);
+      e.currentTarget.setAttribute("aria-pressed", String(on));
+      toast(on ? "Космический синтезатор включён" : "Звук выключен");
+    });
+
+    document.getElementById("btn-autocam").addEventListener("click", (e) => {
+      state.autoCam = !state.autoCam;
+      e.currentTarget.classList.toggle("active", state.autoCam);
+      e.currentTarget.setAttribute("aria-pressed", String(state.autoCam));
+    });
+
+    document.getElementById("btn-pause").addEventListener("click", (e) => {
+      state.paused = !state.paused;
+      e.currentTarget.classList.toggle("active", state.paused);
+      e.currentTarget.setAttribute("aria-pressed", String(state.paused));
+      toast(state.paused ? "Пауза" : "Симуляция продолжена");
+    });
+
+    document.getElementById("btn-panel").addEventListener("click", (e) => {
+      const panel = document.getElementById("panel");
+      const open = panel.classList.toggle("collapsed") === false;
+      e.currentTarget.classList.toggle("active", open);
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+    });
+
+    function toggleUI() {
+      state.uiHidden = !state.uiHidden;
+      document.getElementById("hud").classList.toggle("hidden-ui", state.uiHidden);
+      document.getElementById("restore-ui").classList.toggle("visible", state.uiHidden);
+    }
+
+    document.getElementById("btn-hide").addEventListener("click", toggleUI);
+    document.getElementById("restore-ui").addEventListener("click", toggleUI);
+
+    // Screenshot export (merges WebGL + Canvas2D layers)
+    document.getElementById("btn-shot").addEventListener("click", () => {
+      try {
+        const out = document.createElement("canvas");
+        out.width = viewW * dpr;
+        out.height = viewH * dpr;
+        const ctx = out.getContext("2d");
+        ctx.drawImage(glCanvas, 0, 0, out.width, out.height);
+        ctx.drawImage(fxCanvas, 0, 0, out.width, out.height);
+        const a = document.createElement("a");
+        a.download = `aether-singularity-${Date.now()}.png`;
+        a.href = out.toDataURL("image/png");
+        a.click();
+        toast("Снимок сохранён в PNG");
+      } catch (err) {
+        toast("Не удалось сохранить снимок");
+      }
+    });
+
+    // Quality buttons
+    document.querySelectorAll("[data-qual]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-qual]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const val = Number(btn.dataset.qual);
+        state.qualityOverride = val;
+        document.getElementById("v-qual").textContent = val === 0 ? "AUTO" : val + "×";
+        resizeAll();
+      });
+    });
+
+    // Toggle chips
+    function bindToggle(id, key) {
+      const btn = document.getElementById(id);
+      btn.addEventListener("click", () => {
+        state[key] = !state[key];
+        btn.classList.toggle("active", state[key]);
+        btn.setAttribute("aria-pressed", String(state[key]));
+      });
+    }
+    bindToggle("t-trails", "showTrails");
+    bindToggle("t-aberration", "aberration");
+    bindToggle("t-flare", "anamorphic");
+    bindToggle("t-gravity", "nbody");
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      const k = e.key.toLowerCase();
+      if (k === " ") {
+        e.preventDefault();
+        document.getElementById("btn-pause").click();
+      } else if (k === "h") {
+        toggleUI();
+      } else if (k === "s") {
+        detonateSupernova();
+      } else if (k === "c") {
+        bodies.length = 0;
+        sparks.length = 0;
+        toast("Пространство очищено");
+      } else if (k === "r") {
+        cam.targetYaw = 0.42;
+        cam.targetPitch = 0.21;
+        cam.targetDist = 13.8;
+        bodies.length = 0;
+        seedHeroSystem();
+        toast("Сброс сцены");
+      } else if (k === "1") applyPreset("gargantua");
+      else if (k === "2") applyPreset("pulsar");
+      else if (k === "3") applyPreset("quasar");
+      else if (k === "4") applyPreset("emerald");
+      else if (k === "f") {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+
+    window.addEventListener("resize", resizeAll);
+
+    // =========================================================================
+    // INITIAL HERO SCENE
+    // =========================================================================
+    function seedHeroSystem() {
+      const rings = [3.6, 4.9, 6.4, 7.6];
+      rings.forEach((r, idx) => {
+        const ang = idx * 1.65 + 0.5;
+        const pos = [Math.cos(ang) * r, (idx % 2 === 0 ? 1 : -1) * 0.28, Math.sin(ang) * r];
+        const vCirc = Math.sqrt((G * state.mass) / r);
+        const tang = v3.norm([-pos[2], 0, pos[0]]);
+        createBody(pos, v3.mul(tang, vCirc * (idx === 1 ? 1.04 : 0.99)), {
+          kind: idx === 2 ? "comet" : "star",
+          radius: idx === 2 ? 0.095 : 0.145,
+          mass: 0.14,
+          color: PRESETS.gargantua.starPalette[idx % PRESETS.gargantua.starPalette.length]
+        });
+      });
+    }
+
+    // =========================================================================
+    // RENDER LOOP WITH ADAPTIVE RESOLUTION SCALING
+    // =========================================================================
+    let lastTs = performance.now();
+    let fpsAccum = 0;
+    let fpsFrames = 0;
+    let fpsDisplay = 60;
+    let lastStatsTs = 0;
+
+    function renderGL() {
+      if (!glReady || !fboScene) return;
+      const p = PRESETS[state.presetKey];
+
+      // 1. Render Raymarched Black Hole to HDR-packed FBO
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboScene.fbo);
+      gl.viewport(0, 0, fboScene.w, fboScene.h);
+      bindQuad(progScene);
+      gl.uniform2f(uniforms.loc(progScene, "uRes"), fboScene.w, fboScene.h);
+      gl.uniform1f(uniforms.loc(progScene, "uTime"), state.simTime);
+      gl.uniform1f(uniforms.loc(progScene, "uMass"), state.mass);
+      gl.uniform1f(uniforms.loc(progScene, "uSpin"), state.spin);
+      gl.uniform1f(uniforms.loc(progScene, "uJets"), state.jets);
+      gl.uniform1f(uniforms.loc(progScene, "uFlare"), state.flare);
+      gl.uniform1f(uniforms.loc(progScene, "uWaveTime"), state.waveTime);
+      gl.uniform1f(uniforms.loc(progScene, "uWaveAmp"), state.waveAmp);
+      gl.uniform1f(uniforms.loc(progScene, "uFov"), state.fovDeg);
+      gl.uniform3fv(uniforms.loc(progScene, "uCamPos"), cam.pos);
+      gl.uniform3fv(uniforms.loc(progScene, "uCamRight"), cam.right);
+      gl.uniform3fv(uniforms.loc(progScene, "uCamUp"), cam.up);
+      gl.uniform3fv(uniforms.loc(progScene, "uCamFwd"), cam.fwd);
+      gl.uniform3fv(uniforms.loc(progScene, "uHotColor"), p.hotColor);
+      gl.uniform3fv(uniforms.loc(progScene, "uMidColor"), p.midColor);
+      gl.uniform3fv(uniforms.loc(progScene, "uCoolColor"), p.coolColor);
+      gl.uniform3fv(uniforms.loc(progScene, "uJetColor"), p.jetColor);
+      gl.uniform3fv(uniforms.loc(progScene, "uNebulaA"), p.nebulaA);
+      gl.uniform3fv(uniforms.loc(progScene, "uNebulaB"), p.nebulaB);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // 2. Bright-pass extraction
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboBloomA.fbo);
+      gl.viewport(0, 0, fboBloomA.w, fboBloomA.h);
+      bindQuad(progBright);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fboScene.tex);
+      gl.uniform1i(uniforms.loc(progBright, "uTex"), 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // 3. Separable Gaussian Blur (2 passes for lush cinematic glow)
+      bindQuad(progBlur);
+      gl.uniform1i(uniforms.loc(progBlur, "uTex"), 0);
+      for (let pass = 0; pass < 2; pass++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBloomB.fbo);
+        gl.bindTexture(gl.TEXTURE_2D, fboBloomA.tex);
+        gl.uniform2f(uniforms.loc(progBlur, "uDir"), (1.35 + pass * 1.1) / fboBloomA.w, 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBloomA.fbo);
+        gl.bindTexture(gl.TEXTURE_2D, fboBloomB.tex);
+        gl.uniform2f(uniforms.loc(progBlur, "uDir"), 0, (1.35 + pass * 1.1) / fboBloomA.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      // 4. Final ACES Filmic Composite to Screen
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      bindQuad(progComp);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fboScene.tex);
+      gl.uniform1i(uniforms.loc(progComp, "uScene"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fboBloomA.tex);
+      gl.uniform1i(uniforms.loc(progComp, "uBloom"), 1);
+      gl.uniform1f(uniforms.loc(progComp, "uExposure"), state.bloom);
+      gl.uniform1f(uniforms.loc(progComp, "uAberration"), state.aberration ? 1.0 : 0.0);
+      gl.uniform1f(uniforms.loc(progComp, "uAnamorphic"), state.anamorphic ? 1.0 : 0.0);
+      gl.uniform1f(uniforms.loc(progComp, "uTime"), state.simTime);
+      gl.uniform3fv(uniforms.loc(progComp, "uAccent"), p.midColor);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function frame(ts) {
+      const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (!state.paused) {
+        const dt = rawDt * state.timeScale;
+        state.simTime += dt;
+        stepPhysics(dt);
+      }
+
+      updateCameraBasis(rawDt);
+      audio.update(state.mass, state.spin, state.flare);
+      renderGL();
+      renderFX();
+
+      // FPS & Adaptive Resolution Governor
+      fpsAccum += rawDt;
+      fpsFrames++;
+      if (ts - lastStatsTs > 500) {
+        fpsDisplay = Math.round(fpsFrames / Math.max(fpsAccum, 0.001));
+        fpsAccum = 0;
+        fpsFrames = 0;
+        lastStatsTs = ts;
+
+        document.getElementById("stat-fps").textContent = String(fpsDisplay);
+        document.getElementById("stat-bodies").textContent = String(bodies.length);
+        document.getElementById("stat-rs").textContent = state.mass.toFixed(2);
+        document.getElementById("stat-eaten").textContent = String(state.eaten);
+
+        const dot = document.getElementById("fps-dot");
+        dot.style.background = fpsDisplay >= 45 ? "#44f2a8" : fpsDisplay >= 26 ? "#ffbe55" : "#ff5d8f";
+        dot.style.boxShadow = `0 0 8px ${dot.style.background}`;
+
+        if (state.mode === "game") {
+          document.getElementById("g-score").textContent = String(state.gameScore);
+          document.getElementById("g-orbits").textContent = String(bodies.filter((b) => b.kind === "core").length);
+          document.getElementById("g-combo").textContent = "x" + state.gameCombo;
+          document.getElementById("g-best").textContent = String(state.gameBest);
+        }
+
+        // Smooth adaptive quality governor when in AUTO mode
+        if (state.qualityOverride === 0) {
+          if (fpsDisplay < 30 && state.renderScale > 0.55) {
+            state.renderScale = Math.max(0.55, state.renderScale - 0.1);
+            resizeAll();
+          } else if (fpsDisplay > 56 && state.renderScale < 1.05) {
+            state.renderScale = Math.min(1.05, state.renderScale + 0.06);
+            resizeAll();
+          }
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    // Boot
+    initGL();
+    applyPreset("gargantua", false);
+    seedHeroSystem();
+
+    // Auto-fade intro title after brief showcase
+    setTimeout(() => {
+      document.getElementById("intro").classList.add("gone");
+    }, 2200);
+
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

@@ -14,8 +14,9 @@ import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
 
 /** Готовые суммы пополнения. */
 const AMOUNTS = [50, 100, 250, 500, 1000, 2500]
-const DEPOSIT_BONUS_PERCENT = 10
-const DEPOSIT_BONUS_END_AT = Date.parse('2026-11-30T17:27:52.000Z')
+const FINAL_DAY_PROMO_START_AT = Date.parse('2026-12-30T00:00:00.000Z')
+const FINAL_DAY_PROMO_END_AT = Date.parse('2026-12-31T19:00:00.000Z')
+const FINAL_DAY_BONUS_PERCENT = 15
 /**
  * TON mainnet-адрес кошелька-получателя (дубль серверного TON_RECEIVER_ADDRESS).
  * Основной источник — поле receiverAddress из /api/deposit/grams/invoice,
@@ -158,10 +159,10 @@ function DepositPageContent({
 
   const [tab, setTab] = useState<Tab>('stars')
   const [bonusClock, setBonusClock] = useState(() => Date.now())
-  const isTemporaryBonusActive = bonusClock < DEPOSIT_BONUS_END_AT
-  const starsBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 0
-  const gramsBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 5
-  const cryptoBonusPercent = isTemporaryBonusActive ? DEPOSIT_BONUS_PERCENT : 0
+  const isTemporaryBonusActive = bonusClock >= FINAL_DAY_PROMO_START_AT && bonusClock < FINAL_DAY_PROMO_END_AT
+  const starsBonusPercent = isTemporaryBonusActive ? FINAL_DAY_BONUS_PERCENT : 0
+  const gramsBonusPercent = isTemporaryBonusActive ? FINAL_DAY_BONUS_PERCENT : 5
+  const cryptoBonusPercent = isTemporaryBonusActive ? FINAL_DAY_BONUS_PERCENT : 0
   const [amount, setAmount] = useState(100)
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
@@ -192,7 +193,13 @@ function DepositPageContent({
   const wallet = useTonWallet()
 
   useEffect(() => {
-    const remainingMs = DEPOSIT_BONUS_END_AT - Date.now()
+    const now = Date.now()
+    const nextChangeAt = now < FINAL_DAY_PROMO_START_AT
+      ? FINAL_DAY_PROMO_START_AT
+      : now < FINAL_DAY_PROMO_END_AT
+        ? FINAL_DAY_PROMO_END_AT
+        : 0
+    const remainingMs = nextChangeAt - now
     if (remainingMs <= 0) return
 
     const timeoutId = window.setTimeout(() => setBonusClock(Date.now()), remainingMs)
@@ -313,7 +320,7 @@ function DepositPageContent({
           webApp.openInvoice(invoiceLink, (status) => {
             if (status === 'paid') {
               successFeedback()
-              const creditedBonusPercent = Date.now() < DEPOSIT_BONUS_END_AT ? bonusPercent : 0
+              const creditedBonusPercent = bonusPercent
               const bonus = Math.floor((paidAmount * creditedBonusPercent) / 100)
               showToast(
                 creditedBonusPercent > 0

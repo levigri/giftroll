@@ -7,6 +7,8 @@ import { getGramRate, getStarsBasePriceUsd } from '../utils/rates.js'
 import { logTransaction } from './transaction.js'
 import { notifyUser } from './bot.js'
 import {
+  FINAL_DAY_DEPOSIT_BONUS_PERCENT,
+  isFinalDayPromoActive,
   notifyWinterTopFiveDisplacements,
   recordWinterDeposit,
   type WinterTopFiveDisplacement,
@@ -24,6 +26,7 @@ export function getDepositBonusPercent(
   currency: 'STARS' | 'GRAMS' | 'CRYPTO',
   now = Date.now(),
 ): number {
+  if (isFinalDayPromoActive(now)) return FINAL_DAY_DEPOSIT_BONUS_PERCENT
   if (now < DEPOSIT_BONUS_END_AT) return DEPOSIT_BONUS_PERCENT
   return currency === 'GRAMS' ? 5 : 0
 }

@@ -7,6 +7,7 @@ import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
 import { getUsername, logDrop } from './drops.js'
 import { logTransaction } from './transaction.js'
+import { FINAL_DAY_LUCK_MULTIPLIER, isFinalDayPromoActive } from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -169,9 +170,10 @@ export async function performUpgrade(
       const displayedChance = chance
       const streak = userRow.upgraderWinStreak
       const debuff = Math.pow(0.94, Math.floor(streak / 3))
+      const luckMultiplier = isFinalDayPromoActive() ? FINAL_DAY_LUCK_MULTIPLIER : 1
       const actualChance = userRow.isBetaMode
         ? Math.min(100, Math.max(50, displayedChance * 3))
-        : Math.max(MIN_CHANCE, Math.round(displayedChance * debuff))
+        : Math.min(100, Math.max(MIN_CHANCE, Math.round(displayedChance * debuff * luckMultiplier)))
       const multiplier = multiplierOf(displayedChance)
       const win = Math.random() * 100 < actualChance
 

@@ -53,6 +53,18 @@ export function isWinterEventActive(now = Date.now()): boolean {
   return now < WINTER_EVENT_END_AT.getTime()
 }
 
+/** Финальный день турнира: усиления для игроков. */
+export const FINAL_DAY_PROMO_START_AT = Date.parse('2026-12-30T00:00:00.000Z')
+export const FINAL_DAY_DEPOSIT_BONUS_PERCENT = 15
+/** Снежинки за игры (кейсы, «Мины», PvP) в финальный день удваиваются. */
+export const FINAL_DAY_GAME_SNOWBALL_MULTIPLIER = 2
+/** Удача в играх: шансы выигрыша/редких призов повышаются на 5%. */
+export const FINAL_DAY_LUCK_MULTIPLIER = 1.05
+
+export function isFinalDayPromoActive(now = Date.now()): boolean {
+  return now >= FINAL_DAY_PROMO_START_AT && isWinterEventActive(now)
+}
+
 function isWinterEventAdmin(userId: bigint): boolean {
   return env.ADMIN_ID !== undefined && userId === env.ADMIN_ID
 }
@@ -271,10 +283,11 @@ export async function recordWinterCaseSpend(
   if (!isWinterEventActive()) return []
   if (await hasLedgerEntry(tx, userId, 'CASE', caseOpenId)) return []
 
-  const snowballs = CASE_SNOWBALL_TIERS.reduce(
+  const baseSnowballs = CASE_SNOWBALL_TIERS.reduce(
     (reward, tier) => (paidStarsEquivalent >= tier.minStars ? tier.snowballs : reward),
     0,
   )
+  const snowballs = baseSnowballs * (isFinalDayPromoActive() ? FINAL_DAY_GAME_SNOWBALL_MULTIPLIER : 1)
 
   if (snowballs <= 0) {
     await tx.winterEventLedger.create({
@@ -323,7 +336,7 @@ export async function recordWinterMinesBet(
   const firstBonus = (await hasLedgerEntry(tx, userId, 'MINES_BONUS', 'first'))
     ? 0
     : MINES_FIRST_BET_BONUS
-  const snowballs = tierSnowballs + firstBonus
+  const snowballs = (tierSnowballs + firstBonus) * (isFinalDayPromoActive() ? FINAL_DAY_GAME_SNOWBALL_MULTIPLIER : 1)
   const previousTopFive = snowballs > 0 && !isWinterEventAdmin(userId)
     ? await getWinterTopRows(tx, 5)
     : []
@@ -383,7 +396,7 @@ export async function recordWinterPvpProfit(
   if (await hasLedgerEntry(tx, userId, 'PVP', roundId)) return []
 
   const combined = progress.pvpRemainderStars + profitStars
-  const snowballs = Math.floor(combined / 10)
+  const snowballs = Math.floor(combined / 10) * (isFinalDayPromoActive() ? FINAL_DAY_GAME_SNOWBALL_MULTIPLIER : 1)
   const remainder = Math.round((combined - snowballs * 10) * 1_000_000) / 1_000_000
   const previousTopFive = snowballs > 0 && !isWinterEventAdmin(userId)
     ? await getWinterTopRows(tx, 5)

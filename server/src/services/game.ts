@@ -18,6 +18,8 @@ import { findNftCatalogEntry } from './nftPricing.js'
 import { getTelegramMarketPrice } from './userbot.js'
 import { logTransaction } from './transaction.js'
 import {
+  FINAL_DAY_LUCK_MULTIPLIER,
+  isFinalDayPromoActive,
   notifyWinterTopFiveDisplacements,
   recordWinterCaseSpend,
   type WinterTopFiveDisplacement,
@@ -88,8 +90,11 @@ export async function openCase(
         throw new GameError('INSUFFICIENT_FUNDS', 'Недостаточно средств', 400)
       }
 
-      // Выбираем приз на сервере
-      const prize = pickPrize(caseItem.prizes, userRow.isBetaMode ? 3 : 1)
+      // Выбираем приз на сервере; в финальный день турнира удача игроков +5%.
+      const prize = pickPrize(
+        caseItem.prizes,
+        userRow.isBetaMode ? 3 : isFinalDayPromoActive() ? FINAL_DAY_LUCK_MULTIPLIER : 1,
+      )
       let newBalance: number
 
       if (prize.type === 'BALANCE') {
@@ -296,8 +301,11 @@ export async function openMultiCase(
         userRow.isBetaMode || currency !== 'STARS' ? null : await findActiveDepositLock(tx, userId)
 
       for (let index = 0; index < count; index += 1) {
-        // Ролл независимый для каждого открытия.
-        const prize = pickPrize(caseItem.prizes, userRow.isBetaMode ? 3 : 1)
+        // Ролл независимый для каждого открытия; в финальный день турнира удача +5%.
+        const prize = pickPrize(
+          caseItem.prizes,
+          userRow.isBetaMode ? 3 : isFinalDayPromoActive() ? FINAL_DAY_LUCK_MULTIPLIER : 1,
+        )
         prizes.push(prize)
 
         if (prize.type === 'BALANCE') {

@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SOLARIS — Живой процедурный архипелаг</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.20);
+      --accent-glow: rgba(56, 189, 248, 0.48);
+      --glass: rgba(11, 16, 26, 0.54);
+      --glass-strong: rgba(11, 16, 26, 0.78);
+      --border: rgba(255, 255, 255, 0.14);
+      --border-hi: rgba(255, 255, 255, 0.28);
+      --text: #f5f8ff;
+      --muted: rgba(226, 234, 250, 0.68);
+      --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a1220;
+      color: var(--text);
+      font-family: var(--sans);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #gl-canvas.dragging { cursor: grabbing; }
+    #gl-canvas.tool-active { cursor: crosshair; }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+    .hud.hidden-ui { opacity: 0; }
+    .hud.hidden-ui * { pointer-events: none !important; }
+
+    .glass {
+      pointer-events: auto;
+      background: var(--glass);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Editorial Floating Intro */
+    #intro {
+      position: fixed;
+      top: 14vh;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 28;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.85s ease, transform 0.85s ease;
+    }
+    #intro.gone {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-16px);
+    }
+    .intro-kicker {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.86);
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
+      margin-bottom: 8px;
+    }
+    .intro-title {
+      font-size: clamp(32px, 5.4vw, 64px);
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #fff;
+      text-shadow: 0 8px 42px rgba(0, 0, 0, 0.48);
+      line-height: 1;
+    }
+    .intro-sub {
+      margin-top: 10px;
+      font-size: 12.5px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.82);
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Top Left Brand */
+    .top-left {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .brand {
+      padding: 10px 14px;
+      border-radius: 15px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, #fff8d6 0%, var(--accent) 62%, #0c2b48 100%);
+      box-shadow: 0 0 18px var(--accent-glow), inset 0 1px 4px rgba(255,255,255,0.65);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      line-height: 1.05;
+    }
+    .brand-sub {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      margin-top: 3px;
+      text-transform: uppercase;
+    }
+    .stats-row {
+      display: flex;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #44f2a8;
+      box-shadow: 0 0 8px #44f2a8;
+    }
+
+    /* Top Center Solar Time Scrubber */
+    .solar-bar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 12px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 248px;
+    }
+    .solar-icon {
+      font-size: 14px;
+      line-height: 1;
+      width: 18px;
+      text-align: center;
+    }
+    .solar-track {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1b2848 0%, #f59e0b 25%, #7dd3fc 52%, #fb923c 76%, #1e1b4b 100%);
+      cursor: pointer;
+      outline: none;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .solar-track::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff9df;
+      border: 2px solid #fff;
+      box-shadow: 0 0 12px rgba(255, 224, 128, 0.9);
+    }
+    .solar-time {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      min-width: 38px;
+      text-align: right;
+    }
+    .solar-play {
+      border: 0;
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 9px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.18s;
+    }
+    .solar-play.active {
+      background: var(--accent-soft);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    /* Top Right Actions */
+    .top-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 11px;
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      transition: border-color 0.2s, background 0.2s, transform 0.15s, box-shadow 0.2s;
+      pointer-events: auto;
+    }
+    .icon-btn:hover { border-color: var(--border-hi); background: rgba(255,255,255,0.12); transform: translateY(-1px); }
+    .icon-btn:active { transform: scale(0.96); }
+    .icon-btn.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 16px rgba(56,189,248,0.22); }
+    .icon-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+    /* Flight HUD */
+    #flight-hud {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 9px 18px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      transition: opacity 0.28s, transform 0.28s;
+    }
+    #flight-hud.active { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .f-stat span { font-size: 9.5px; color: var(--muted); letter-spacing: 0.12em; margin-right: 5px; }
+    .f-stat strong { font-size: 14px; color: #ffd166; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 142px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      white-space: nowrap;
+      z-index: 25;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Right Studio Drawer */
+    #studio {
+      position: fixed;
+      top: 64px;
+      right: 16px;
+      width: min(306px, calc(100vw - 32px));
+      max-height: calc(100vh - 172px);
+      overflow-y: auto;
+      padding: 15px;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      transform-origin: top right;
+      transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.2, 0.85, 0.2, 1);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.22) transparent;
+    }
+    #studio.collapsed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px) scale(0.97);
+    }
+    .sec-head {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.09);
+      display: flex;
+      justify-content: space-between;
+    }
+    .seed-row {
+      display: flex;
+      gap: 6px;
+    }
+    .seed-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 7px 10px;
+      outline: none;
+    }
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s, border-color 0.18s;
+    }
+    .mini-btn:hover { background: rgba(255,255,255,0.16); border-color: var(--border-hi); }
+    .mini-btn.accent { background: var(--accent-soft); border-color: var(--accent); }
+
+    .biome-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .biome-card {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      color: rgba(240,245,255,0.85);
+      border-radius: 11px;
+      padding: 7px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.18s ease;
+    }
+    .biome-card:hover { background: rgba(255,255,255,0.1); border-color: var(--border-hi); }
+    .biome-card.active {
+      border-color: var(--bcol, var(--accent));
+      background: rgba(255,255,255,0.11);
+      color: #fff;
+      box-shadow: 0 0 14px color-mix(in srgb, var(--bcol, var(--accent)) 35%, transparent);
+    }
+    .biome-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--bcol, var(--accent));
+      box-shadow: 0 0 8px var(--bcol, var(--accent));
+      flex-shrink: 0;
+    }
+
+    .seg-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .seg-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 6px 2px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      color: #fff;
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .ctrl { display: flex; flex-direction: column; gap: 5px; }
+    .ctrl-h { display: flex; justify-content: space-between; font-size: 11.5px; }
+    .ctrl-v { font-family: var(--mono); font-size: 10.5px; color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"].slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--pct, 50%), rgba(255,255,255,0.16) var(--pct, 50%), rgba(255,255,255,0.16) 100%);
+      cursor: pointer;
+      outline: none;
+    }
+    input[type="range"].slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .io-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    /* Bottom Dock & Contextual Sub-bar */
+    .dock-wrap {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: min(860px, calc(100vw - 24px));
+      pointer-events: none;
+    }
+    .sub-bar {
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 15px;
+      flex-wrap: wrap;
+      justify-content: center;
+      animation: popUp 0.2s cubic-bezier(0.2, 0.85, 0.2, 1);
+    }
+    .sub-bar.open { display: flex; }
+    @keyframes popUp {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .sub-btn {
+      border: 1px solid transparent;
+      background: rgba(255,255,255,0.06);
+      color: rgba(242,246,255,0.88);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s;
+    }
+    .sub-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+    .sub-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .sub-btn.fire {
+      background: linear-gradient(135deg, rgba(255,115,64,0.28), rgba(255,190,64,0.22));
+      border-color: rgba(255,145,70,0.45);
+    }
+    .brush-mini {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .brush-mini input { width: 70px; }
+
+    .dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px;
+      border-radius: 18px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .dock-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: rgba(235, 242, 255, 0.80);
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.18s;
+      white-space: nowrap;
+    }
+    .dock-tab:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .dock-tab.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .dock-tab.flight-tab.active {
+      background: linear-gradient(135deg, rgba(255,180,60,0.30), rgba(56,189,248,0.28));
+      border-color: #ffd166;
+    }
+
+    .hint-line {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: rgba(245, 249, 255, 0.92);
+      background: rgba(8, 12, 22, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 4px 12px;
+      border-radius: 999px;
+      text-align: center;
+    }
+
+    #restore-ui {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    #restore-ui.visible { opacity: 0.78; pointer-events: auto; }
+    #restore-ui:hover { opacity: 1; }
+
+    @media (max-width: 1040px) {
+      .solar-bar { top: auto; bottom: 106px; min-width: 220px; }
+      #toast { bottom: 158px; }
+      .icon-btn .lbl { display: none; }
+    }
+    @media (max-width: 680px) {
+      .stats-row, .hint-line { display: none; }
+      .dock-tab { padding: 8px 10px; font-size: 11px; }
+      .solar-bar { bottom: 118px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas" aria-label="Интерактивный 3D-архипелаг Solaris"></canvas>
+
+  <div id="intro" aria-hidden="true">
+    <div class="intro-kicker">Living Procedural Archipelago · Custom WebGL</div>
+    <h1 class="intro-title">SOLARIS</h1>
+    <div class="intro-sub">Терраформинг · Океан · Погода · Полёт</div>
+  </div>
+
+  <div class="hud" id="hud">
+    <!-- Top Left -->
+    <div class="top-left">
+      <div class="brand glass">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <div class="brand-name">SOLARIS</div>
+          <div class="brand-sub" id="biome-label">СРЕДИЗЕМНОМОРЬЕ</div>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="pill"><span class="dot" id="fps-dot"></span><b id="st-fps">60</b> FPS</div>
+        <div class="pill">ОБЪЕКТЫ <b id="st-props">0</b></div>
+        <div class="pill">FX <b id="st-fx">0</b></div>
+      </div>
+    </div>
+
+    <!-- Top Center Solar Time Bar -->
+    <div class="solar-bar glass" aria-label="Время суток">
+      <span class="solar-icon" id="solar-icon">☀</span>
+      <input class="solar-track" id="s-hour" type="range" min="0" max="24" step="0.05" value="10.6" aria-label="Час суток" />
+      <span class="solar-time" id="v-hour">10:36</span>
+      <button class="solar-play" id="btn-autoday" type="button" title="Авто-смена дня и ночи">▶</button>
+    </div>
+
+    <!-- Flight Mode Telemetry -->
+    <div id="flight-hud" class="glass">
+      <div class="f-stat"><span>СКОРОСТЬ</span><strong id="f-spd">92</strong> км/ч</div>
+      <div class="f-stat"><span>СЧЁТ</span><strong id="f-score">0</strong></div>
+      <div class="f-stat"><span>КОМБО</span><strong id="f-combo">x1</strong></div>
+    </div>
+
+    <!-- Top Right -->
+    <div class="top-right">
+      <button class="icon-btn" id="btn-audio" type="button" aria-pressed="false" title="Адаптивный саундтрек и звуки природы">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 5a9 9 0 0 1 0 14"></path>
+        </svg>
+        <span class="lbl">Звук</span>
+      </button>
+      <button class="icon-btn active" id="btn-orbit" type="button" aria-pressed="true" title="Авто-облёт">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3.6 9h16.8M3.6 15h16.8"></path>
+        </svg>
+        <span class="lbl">Облёт</span>
+      </button>
+      <button class="icon-btn" id="btn-shot" type="button" title="Снимок экрана PNG">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span class="lbl">Снимок</span>
+      </button>
+      <button class="icon-btn" id="btn-hide" type="button" title="Чистый экран [H]">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
+      <button class="icon-btn" id="btn-studio" type="button" aria-expanded="false" aria-controls="studio" title="Студия мира">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x2="20" y2="16" x1="20" y1="21"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span class="lbl">Студия</span>
+      </button>
+    </div>
+
+    <div id="toast" class="glass" role="status" aria-live="polite"></div>
+
+    <!-- Right Collapsible World Studio -->
+    <aside id="studio" class="glass collapsed" aria-label="Настройки мира">
+      <div class="sec-head"><span>Генерация архипелага</span><span>SEED</span></div>
+      <div class="seed-row">
+        <input class="seed-input" id="in-seed" type="number" value="4219" aria-label="Зерно мира" />
+        <button class="mini-btn accent" id="btn-gen" type="button">Создать</button>
+        <button class="mini-btn" id="btn-rand" type="button" title="Случайный архипелаг">🎲</button>
+      </div>
+
+      <div class="sec-head"><span>Биомы</span><span>6 ПРЕСЕТОВ</span></div>
+      <div class="biome-grid">
+        <button class="biome-card active" data-biome="mediterranean" style="--bcol:#38bdf8" type="button"><span class="biome-dot"></span>Лазурь</button>
+        <button class="biome-card" data-biome="tropical" style="--bcol:#2dd4bf" type="button"><span class="biome-dot"></span>Тропики</button>
+        <button class="biome-card" data-biome="sakura" style="--bcol:#ff7eb6" type="button"><span class="biome-dot"></span>Сакура</button>
+        <button class="biome-card" data-biome="iceland" style="--bcol:#44f2a8" type="button"><span class="biome-dot"></span>Фьорды</button>
+        <button class="biome-card" data-biome="volcano" style="--bcol:#ff7340" type="button"><span class="biome-dot"></span>Кальдера</button>
+        <button class="biome-card" data-biome="biolum" style="--bcol:#3cf0ff" type="button"><span class="biome-dot"></span>Биолюм</button>
+      </div>
+
+      <div class="sec-head"><span>Погода</span><span>LIVE FX</span></div>
+      <div class="seg-4">
+        <button class="seg-btn active" data-weather="clear" type="button">Ясно</button>
+        <button class="seg-btn" data-weather="fog" type="button">Туман</button>
+        <button class="seg-btn" data-weather="sakura" type="button">Ветер</button>
+        <button class="seg-btn" data-weather="storm" type="button">Гроза</button>
+      </div>
+
+      <div class="sec-head"><span>Океан и рендер</span><span>HDR / ACES</span></div>
+      <div class="ctrl">
+        <div class="ctrl-h"><label for="s-wave">Высота волн</label><span class="ctrl-v" id="v-wave">1.00×</span></div>
+        <input class="slider" id="s-wave" type="range" min="0.15" max="2.4" step="0.05" value="1.0" />
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-h"><label for="s-clarity">Прозрачность лагуны</label><span class="ctrl-v" id="v-clarity">1.00×</span></div>
+        <input class="slider" id="s-clarity" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-h"><label for="s-bloom">Свечение (Bloom)</label><span class="ctrl-v" id="v-bloom">0.65</span></div>
+        <input class="slider" id="s-bloom" type="range" min="0.0" max="1.6" step="0.05" value="0.65" />
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-h"><label for="s-exp">Экспозиция</label><span class="ctrl-v" id="v-exp">1.08</span></div>
+        <input class="slider" id="s-exp" type="range" min="0.65" max="1.65" step="0.02" value="1.08" />
+      </div>
+      <div class="seg-3">
+        <button class="seg-btn" data-qual="0.7" type="button">0.7× FPS</button>
+        <button class="seg-btn active" data-qual="1.0" type="button">1.0× HD</button>
+        <button class="seg-btn" data-qual="1.25" type="button">УЛЬТРА</button>
+      </div>
+
+      <div class="sec-head"><span>Сохранение мира</span><span>JSON</span></div>
+      <div class="io-row">
+        <button class="mini-btn" id="btn-export" type="button">↓ Сохранить</button>
+        <button class="mini-btn" id="btn-import" type="button">↑ Загрузить</button>
+      </div>
+      <input id="file-import" type="file" accept="application/json" hidden />
+    </aside>
+
+    <!-- Bottom Dock -->
+    <div class="dock-wrap">
+      <!-- Contextual Sub-bar: Terraform -->
+      <div class="sub-bar glass" id="sub-terra">
+        <button class="sub-btn active" data-tool="raise" type="button">▲ Поднять</button>
+        <button class="sub-btn" data-tool="lower" type="button">▼ Опустить</button>
+        <button class="sub-btn" data-tool="flatten" type="button">═ Плато</button>
+        <button class="sub-btn fire" data-tool="lava" type="button">♨ Лава</button>
+        <div class="brush-mini">
+          <span>Кисть</span>
+          <input class="slider" id="s-brush" type="range" min="4" max="20" step="1" value="9" />
+        </div>
+        <button class="sub-btn" id="btn-undo" type="button" title="Отменить [Ctrl+Z]">↺</button>
+      </div>
+
+      <!-- Contextual Sub-bar: Build -->
+      <div class="sub-bar glass" id="sub-build">
+        <button class="sub-btn active" data-tool="forest" type="button">🌲 Роща</button>
+        <button class="sub-btn" data-tool="lighthouse" type="button">🗼 Маяк</button>
+        <button class="sub-btn" data-tool="pagoda" type="button">🏯 Пагода</button>
+        <button class="sub-btn" data-tool="torii" type="button">⛩ Тории</button>
+        <button class="sub-btn" data-tool="house" type="button">🏡 Вилла</button>
+        <button class="sub-btn" data-tool="lantern" type="button">🏮 Фонарь</button>
+      </div>
+
+      <!-- Contextual Sub-bar: Events -->
+      <div class="sub-bar glass" id="sub-events">
+        <button class="sub-btn fire" id="ev-meteor" type="button">☄ Метеорит</button>
+        <button class="sub-btn fire" id="ev-volcano" type="button">🌋 Извержение</button>
+        <button class="sub-btn" id="ev-lanterns" type="button">✨ Фестиваль фонариков</button>
+        <button class="sub-btn" id="ev-lightning" type="button">⚡ Молния</button>
+      </div>
+
+      <!-- Primary Dock -->
+      <div class="dock glass" role="toolbar" aria-label="Инструменты Solaris">
+        <button class="dock-tab active" data-group="orbit" type="button">◎ Обзор</button>
+        <button class="dock-tab" data-group="terra" type="button">⛰ Терраформ</button>
+        <button class="dock-tab" data-group="build" type="button">⛩ Строить</button>
+        <button class="dock-tab" data-group="events" type="button">⚡ События</button>
+        <button class="dock-tab flight-tab" data-group="flight" type="button">✈ Полёт</button>
+      </div>
+
+      <div class="hint-line" id="hint-line">
+        ЛКМ — облёт камеры · Колесо — зум · Двигай солнце сверху, чтобы менять время суток
+      </div>
+    </div>
+  </div>
+
+  <button class="icon-btn" id="restore-ui" type="button">Показать UI [H]</button>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

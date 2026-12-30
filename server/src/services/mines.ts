@@ -3,7 +3,12 @@ import { prisma } from '../db/prisma.js'
 import { GameError } from './game.js'
 import { processWagering } from './deposit.js'
 import { logTransaction } from './transaction.js'
-import { notifyWinterTopFiveDisplacements, recordWinterMinesBet } from './winterEvent.js'
+import {
+  FINAL_DAY_LUCK_MULTIPLIER,
+  isFinalDayPromoActive,
+  notifyWinterTopFiveDisplacements,
+  recordWinterMinesBet,
+} from './winterEvent.js'
 import {
   balanceForCurrency,
   balanceUpdate,
@@ -316,8 +321,13 @@ export async function openMinesCell(
       // Шанс пустой клетки падает с каждой открытой клеткой тем сильнее, чем больше мин.
       const safeOpenedBefore = round.revealed.filter((index) => !round.mines.includes(index)).length
       const remainingMines = round.mineCount - round.mines.length
+      // В финальный день турнира удача игроков +5%: шанс безопасной клетки выше.
+      const safeChance = minesSafeChance(totalCells, round.mineCount, safeOpenedBefore)
+      const adjustedSafeChance = isFinalDayPromoActive()
+        ? Math.min(1, safeChance * FINAL_DAY_LUCK_MULTIPLIER)
+        : safeChance
       const isMine = remainingMines > 0
-        && Math.random() >= minesSafeChance(totalCells, round.mineCount, safeOpenedBefore)
+        && Math.random() >= adjustedSafeChance
 
       // Мина: раунд проигран, ставка уже списана на старте.
       if (isMine) {
