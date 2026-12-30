@@ -33,6 +33,8 @@ export default function InventoryModal({
   const [withdrawItem, setWithdrawItem] = useState<InventoryItem | null>(null)
   /** Сообщение о зачисленных звёздах после продажи. */
   const [notice, setNotice] = useState<string | null>(null)
+  /** Текущее время для обратного отсчёта блокировки вывода. */
+  const [now, setNow] = useState(() => Date.now())
 
   /** Выплата за продажу: 95% от номинала, тот же расчёт, что на сервере. */
   const priceOf = (item: InventoryItem): number =>
@@ -84,6 +86,12 @@ export default function InventoryModal({
       showError(`Вывод заблокирован на ${daysLeft} дн. Для NFT, выигранных на Telegram Stars, действует правило удержания.`)
       return
     }
+    const withdrawLockTime = item.withdrawLockUntil ? new Date(item.withdrawLockUntil).getTime() : Number.NaN
+    if (Number.isFinite(withdrawLockTime) && withdrawLockTime > Date.now()) {
+      errorFeedback()
+      showError('Вывод пока заблокирован. Дождитесь окончания отсчёта.')
+      return
+    }
 
     setWithdrawItem(item)
   }
@@ -111,6 +119,16 @@ export default function InventoryModal({
     const timer = window.setInterval(() => void loadItems(false), 15_000)
     return () => window.clearInterval(timer)
   }, [items])
+
+  // Тикаем раз в секунду, пока у какого-то предмета идёт отсчёт до вывода.
+  const hasWithdrawCountdown = items.some(
+    (item) => item.withdrawLockUntil && new Date(item.withdrawLockUntil).getTime() > now,
+  )
+  useEffect(() => {
+    if (!hasWithdrawCountdown) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [hasWithdrawCountdown])
 
   const handleSell = async (item: InventoryItem) => {
     tapFeedback('medium')
@@ -217,6 +235,11 @@ export default function InventoryModal({
             const lockTime = item.lockUntil ? new Date(item.lockUntil).getTime() : Number.NaN
             const daysLeft = Math.ceil((lockTime - Date.now()) / (1000 * 60 * 60 * 24))
             const isLocked = !item.isExternal && Number.isFinite(lockTime) && daysLeft > 0
+            const withdrawLockTime = item.withdrawLockUntil ? new Date(item.withdrawLockUntil).getTime() : Number.NaN
+            const withdrawLeftMs = Number.isFinite(withdrawLockTime) ? withdrawLockTime - now : 0
+            const isWithdrawLocked = withdrawLeftMs > 0
+            const withdrawLeftTotal = Math.max(0, Math.ceil(withdrawLeftMs / 1000))
+            const withdrawLeftText = `${Math.floor(withdrawLeftTotal / 3600)}:${String(Math.floor((withdrawLeftTotal % 3600) / 60)).padStart(2, '0')}:${String(withdrawLeftTotal % 60).padStart(2, '0')}`
 
             return (
               <div
@@ -252,6 +275,11 @@ export default function InventoryModal({
                         <Lock size={11} /> Через {daysLeft} дн.
                       </span>
                     )}
+                    {isWithdrawLocked && (
+                      <span className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-amber-300/25 bg-amber-400/10 px-1 py-1.5 text-[10px] font-bold text-amber-300">
+                        <Lock size={11} /> Вывод через {withdrawLeftText}
+                      </span>
+                    )}
                     <div className="grid w-full grid-cols-2 gap-1">
                       <button
                         type="button"
@@ -264,7 +292,7 @@ export default function InventoryModal({
                       <button
                         type="button"
                         className="w-full rounded-lg border border-violet-400/35 bg-violet-400/10 py-1.5 text-[10px] font-bold text-violet-200 transition hover:bg-violet-400/20 disabled:opacity-50"
-                        disabled={isBusy}
+                        disabled={isBusy || isWithdrawLocked}
                         onClick={() => handleWithdrawClick(item)}
                       >
                         <span className="inline-flex items-center justify-center gap-1">

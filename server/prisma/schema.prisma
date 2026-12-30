@@ -220,6 +220,7 @@ model InventoryItem {
   withdrawalChargeId String? @unique // Идемпотентность оплаты вывода через Telegram Stars
   isExternal Boolean         @default(false)
   lockUntil  DateTime?        // Дата, до которой нельзя продавать
+  withdrawLockUntil DateTime? // Дата, до которой нельзя выводить (например, 1 час для призов турнира)
   status     InventoryStatus @default(PENDING)
   createdAt  DateTime        @default(now())
 
@@ -312,6 +313,8 @@ model DropEvent {
 model PvpRound {
   id         String    @id @default(cuid())
   status     String // 'open' | 'spinning' | 'finished'
+  // 'pvp' — рулетка, 'ice' — «Айс Арена».
+  game       String    @default("pvp")
   currency   String    @default("STARS")
   totalStars Float     @default(0)
   winnerId   BigInt?
@@ -324,6 +327,7 @@ model PvpRound {
   participants PvpParticipant[]
 
   @@index([status])
+  @@index([game, status])
   @@map("pvp_rounds")
 }
 
@@ -342,6 +346,75 @@ model PvpParticipant {
   @@unique([roundId, userId])
   @@index([userId])
   @@map("pvp_participants")
+}
+
+// «Рейд»: игроки скидываются в общий банк, стрелка на зелёном разыгрывает приз.
+model RaidRound {
+  id          String    @id @default(cuid())
+  status      String // 'open' | 'spinning' | 'finished'
+  currency    String    @default("STARS")
+  prizeId     String
+  prizeName   String
+  prizeEmoji  String
+  prizePrice  Float
+  totalStars  Float     @default(0)
+  greenChance Float     @default(0)
+  greenHit    Boolean?
+  winnerId    BigInt?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  participants RaidParticipant[]
+
+  @@index([status])
+  @@map("raid_rounds")
+}
+
+model RaidParticipant {
+  id       String   @id @default(cuid())
+  roundId  String
+  userId   BigInt
+  username String?
+  stars    Float
+  isBot    Boolean  @default(false)
+  joinedAt DateTime @default(now())
+
+  round RaidRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, userId])
+  @@index([userId])
+  @@map("raid_participants")
+}
+
+// «Слоты»: бесплатные спины и общий множитель по игроку.
+model SlotState {
+  userId             BigInt   @id
+  freeSpinsLeft      Int      @default(0)
+  freeSpinMultiplier Float    @default(0)
+  freeSpinBet        Float    @default(0)
+  freeSpinBetStars   Float    @default(0)
+  freeSpinCurrency   String   @default("STARS")
+  updatedAt          DateTime @updatedAt
+
+  @@map("slot_states")
+}
+
+model SlotSpin {
+  id               String   @id @default(cuid())
+  userId           BigInt
+  currency         String   @default("STARS")
+  bet              Float
+  betStars         Float
+  isFreeSpin       Boolean  @default(false)
+  winMultiplier    Float    @default(0)
+  payout           Float    @default(0)
+  freeSpinsAwarded Int      @default(0)
+  isBetaMode       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("slot_spins")
 }
 
 model WinterEventProgress {

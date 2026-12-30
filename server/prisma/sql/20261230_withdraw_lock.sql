@@ -1,0 +1,1 @@
+ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "withdrawLockUntil" TIMESTAMP(3);

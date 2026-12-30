@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pencil } from 'lucide-react'
 
 export interface BetSliderProps {
@@ -58,6 +58,36 @@ function labelOfMultiplier(multiplier: number): string {
   return multiplier === 0.5 ? '½' : `×${multiplier}`
 }
 
+function decimalsOf(value: number): number {
+  const text = String(value)
+  if (text.includes('e-')) {
+    const [base, exp] = text.split('e-')
+    return (base.split('.')[1] ?? '').length + Number(exp)
+  }
+  return (text.split('.')[1] ?? '').length
+}
+
+/**
+ * Опорные суммы слайдера: от минимума к максимуму с шагом, который растёт.
+ * Например при минимуме 25: 25, 50, 100, 250, 500, 1000… — ползунок идёт
+ * по понятным ступеням и не скачет на каждый пиксель.
+ */
+function buildStops(min: number, max: number, step: number): number[] {
+  const scale = 10 ** Math.min(6, Math.max(0, decimalsOf(step)))
+  const snap = (value: number): number =>
+    Math.round((min + Math.round((value - min) / step) * step) * scale) / scale
+  const stops = [min]
+  for (const factor of [1, 2, 4, 10, 20, 40, 100, 200, 400, 1000, 2000, 4000, 10000]) {
+    const raw = min * factor
+    if (raw <= min) continue
+    if (raw >= max) break
+    const stop = snap(raw)
+    if (stop > min && stop < max && stop !== stops[stops.length - 1]) stops.push(stop)
+  }
+  if (max > stops[stops.length - 1]) stops.push(max)
+  return stops
+}
+
 export default function BetSlider({
   value,
   onChange,
@@ -70,7 +100,12 @@ export default function BetSlider({
   step = BET_STEP,
   unit = '⭐',
 }: BetSliderProps) {
-  const upperBound = Math.min(max ?? MAX_BET_STARS, Math.max(min, max ?? MAX_BET_STARS))
+  // Ставка не может быть больше доступного баланса: иначе слайдер выставит
+  // сумму, которую всё равно нельзя подтвердить.
+  const hardMax = max ?? MAX_BET_STARS
+  const availableBalance =
+    balance !== undefined && Number.isFinite(balance) ? Math.max(0, balance) : hardMax
+  const upperBound = Math.max(min, Math.min(hardMax, availableBalance))
 
   // Значение всегда должно попадать в границы: иначе кнопка подтверждения
   // блокируется суммой, которую всё равно нельзя поставить.
@@ -81,6 +116,16 @@ export default function BetSlider({
   }, [value, upperBound, onChange])
 
   const current = Math.min(Math.max(value, min), upperBound)
+
+  /** Ступени слайдера: ползунок переходит только по опорным суммам. */
+  const stops = useMemo(() => buildStops(min, upperBound, step), [min, upperBound, step])
+  const stopIndex = (() => {
+    let best = 0
+    for (let i = 1; i < stops.length; i += 1) {
+      if (Math.abs(stops[i] - current) < Math.abs(stops[best] - current)) best = i
+    }
+    return best
+  })()
 
   /**
    * Черновик поля ручного ввода: пользователь может набрать любую сумму,
@@ -194,17 +239,35 @@ export default function BetSlider({
         </label>
       </div>
 
-      <input
-        className="bet-slider__input"
-        type="range"
-        min={min}
-        max={upperBound}
-        step={step}
-        value={current}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-        aria-label={`${label} в ${unit}`}
-      />
+      <div className="bet-slider__track">
+        <input
+          className="bet-slider__input"
+          type="range"
+          min={0}
+          max={Math.max(0, stops.length - 1)}
+          step={1}
+          value={stopIndex}
+          disabled={disabled}
+          onChange={(event) => onChange(stops[Number(event.target.value)] ?? current)}
+          aria-label={`${label} в ${unit}`}
+          aria-valuetext={`${current} ${unit}`}
+        />
+        {/* Риски под ползунком: видно, на какие суммы он встаёт. */}
+        <div className="bet-slider__ticks" aria-hidden="true">
+          {stops.map((stop, index) => {
+            const fraction = stops.length > 1 ? index / (stops.length - 1) : 0
+            return (
+              <span
+                key={`${stop}-${index}`}
+                className={`bet-slider__tick ${
+                  index === stopIndex ? 'bet-slider__tick--active' : ''
+                } ${index < stopIndex ? 'bet-slider__tick--passed' : ''}`}
+                style={{ left: `calc(9px + (100% - 18px) * ${fraction})` }}
+              />
+            )
+          })}
+        </div>
+      </div>
 
       <div className="bet-slider__quick">
         {multipliers.map((multiplier, index) => (

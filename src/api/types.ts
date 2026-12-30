@@ -327,6 +327,7 @@ export interface InventoryItem {
   giftId?: string | null
   isExternal: boolean
   lockUntil: string | null
+  withdrawLockUntil?: string | null
   status: 'PENDING' | 'SENT' | 'CLAIMED' | 'WITHDRAWAL_REQUESTED'
   createdAt: string
 }
@@ -361,7 +362,7 @@ export interface MultiCaseOpenResponse {
 export interface DropEvent {
   id: string
   userId: string
-  eventType: 'case' | 'pvp' | 'upgrader'
+  eventType: 'case' | 'pvp' | 'upgrader' | 'raid' | 'slots'
   itemName: string
   itemEmoji: string | null
   itemPrice: number
@@ -547,6 +548,98 @@ export interface MinesRoundView {
   newBalance: number
 }
 
+/* ---------- «Слоты» ---------- */
+
+export interface SlotClusterView {
+  symbolId: string
+  emoji: string
+  count: number
+  multiplier: number
+}
+
+export interface SlotStepView {
+  grid: string[]
+  winningCells: number[]
+  clusters: SlotClusterView[]
+  multiplier: number
+}
+
+export interface SlotSymbolView {
+  id: string
+  emoji: string
+  multiplier: number
+}
+
+export interface SlotStateView {
+  currency: GameCurrency
+  freeSpinsLeft: number
+  freeSpinMultiplier: number
+  freeSpinBet: number
+  freeSpinCurrency: GameCurrency
+  newBalance: number
+  paytable: SlotSymbolView[]
+  symbols: SlotSymbolView[]
+  spheres: Array<{ code: string; value: number }>
+  cols: number
+  rows: number
+  clusterMin: number
+}
+
+export interface SlotSpinView {
+  id: string
+  status: 'idle' | 'lost' | 'won'
+  currency: GameCurrency
+  bet: number
+  isFreeSpin: boolean
+  steps: SlotStepView[]
+  finalGrid: string[]
+  winMultiplier: number
+  sphereSum: number
+  bonusCount: number
+  freeSpinsAwarded: number
+  freeSpinsLeft: number
+  freeSpinMultiplier: number
+  payout: number
+  newBalance: number
+  totalMultiplier: number
+  isBetaMode: boolean
+}
+
+/* ---------- «Рейд» ---------- */
+
+export type RaidRoundStatus = 'open' | 'spinning' | 'finished'
+
+export interface RaidPrizeView {
+  prizeId: string
+  name: string
+  emoji: string
+  price: number
+}
+
+export interface RaidParticipantView {
+  userId: string
+  username: string | null
+  stars: number
+  isBot: boolean
+  isMe: boolean
+  chance: number
+}
+
+export interface RaidRoundView {
+  id: string
+  status: RaidRoundStatus
+  currency: GameCurrency
+  prize: RaidPrizeView
+  totalStars: number
+  greenChance: number
+  endsAt: string | null
+  participants: RaidParticipantView[]
+  greenHit: boolean | null
+  winnerId: string | null
+  winnerName: string | null
+  finishedAt: string | null
+}
+
 /* ---------- PvP «Рулетка на толпу» ---------- */
 
 export type PvpRoundStatus = 'open' | 'spinning' | 'finished'
@@ -579,6 +672,8 @@ export interface PvpCurrentResponse {
   round: PvpRoundView | null
 }
 
+export type PvpGame = 'pvp' | 'ice'
+
 export interface PvpJoinResponse {
   roundId: string
   endsAt: string | null
@@ -603,7 +698,7 @@ export interface PvpHistoryEntry {
 /** Строка истории операций: amount > 0 — доход, < 0 — расход. */
 export interface TransactionEntry {
   id: string
-  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'MINES' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD' | 'WINTER_TOURNAMENT'
+  type: 'DEPOSIT' | 'CASE_OPEN' | 'UPGRADE' | 'MINES' | 'PVP_BET' | 'PVP_WIN' | 'SELL_NFT' | 'DAILY_BONUS' | 'REFERRAL' | 'TASK_REWARD' | 'WINTER_TOURNAMENT' | 'SLOTS' | 'RAID' | 'ICE_ARENA'
   amount: number
   currency: GameCurrency
   details: string | null

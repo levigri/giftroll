@@ -35,6 +35,7 @@ export const inventoryRoutes: FastifyPluginAsync = async (fastify) => {
           giftId: item.giftId,
           isExternal: item.isExternal,
           lockUntil: item.lockUntil?.toISOString() ?? null,
+          withdrawLockUntil: item.withdrawLockUntil?.toISOString() ?? null,
           status: item.status,
           createdAt: item.createdAt.toISOString(),
         }))),
@@ -113,6 +114,10 @@ export const inventoryRoutes: FastifyPluginAsync = async (fastify) => {
         if (!item.isExternal && item.lockUntil && item.lockUntil > new Date()) {
           const daysLeft = Math.ceil((item.lockUntil.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
           throw new GameError('NFT_LOCKED', `Вывод заблокирован. Осталось дней: ${daysLeft}`)
+        }
+        if (item.withdrawLockUntil && item.withdrawLockUntil > new Date()) {
+          const minutesLeft = Math.ceil((item.withdrawLockUntil.getTime() - Date.now()) / (1000 * 60))
+          throw new GameError('NFT_LOCKED', `Вывод будет доступен через ${minutesLeft} мин.`)
         }
 
         const payload = `withdraw_${item.id}`

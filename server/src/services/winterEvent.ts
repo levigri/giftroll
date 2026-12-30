@@ -360,6 +360,44 @@ export async function recordWinterMinesBet(
     : []
 }
 
+/** Снежинки за ставку в новых играх («Слоты», «Рейд», «Айс Арена») по уровням, как в «Минах». */
+export async function recordWinterGameBet(
+  tx: Prisma.TransactionClient,
+  userId: bigint,
+  sourceType: 'SLOTS' | 'RAID' | 'ICE',
+  sourceId: string,
+  betStars: number,
+  qualified: boolean,
+): Promise<WinterTopFiveDisplacement[]> {
+  if (!isWinterEventActive() || !Number.isFinite(betStars) || betStars <= 0 || !qualified) return []
+
+  await lockProgress(tx, userId)
+  if (!isWinterEventActive()) return []
+  if (await hasLedgerEntry(tx, userId, sourceType, sourceId)) return []
+
+  const tierSnowballs = MINES_SNOWBALL_TIERS.reduce(
+    (reward, tier) => (betStars >= tier.minStars ? tier.snowballs : reward),
+    0,
+  )
+  const snowballs = tierSnowballs * (isFinalDayPromoActive() ? FINAL_DAY_GAME_SNOWBALL_MULTIPLIER : 1)
+  const previousTopFive = snowballs > 0 && !isWinterEventAdmin(userId)
+    ? await getWinterTopRows(tx, 5)
+    : []
+
+  await tx.winterEventLedger.create({
+    data: { userId, sourceType, sourceId, snowballs, starsAmount: betStars },
+  })
+  if (snowballs > 0) {
+    await tx.winterEventProgress.update({
+      where: { userId },
+      data: { snowballs: { increment: snowballs } },
+    })
+  }
+  return snowballs > 0 && !isWinterEventAdmin(userId)
+    ? findTopFiveDisplacements(tx, previousTopFive, userId)
+    : []
+}
+
 /** Adds admin-granted snowballs and returns any public top-five displacement messages. */
 export async function recordWinterAdminGrant(
   tx: Prisma.TransactionClient,
@@ -565,6 +603,7 @@ export async function settleWinterEventIfDue(): Promise<boolean> {
     for (const [index, winner] of winners.entries()) {
       const prize = WINTER_PRIZES[index]
       if (prize.kind === 'NFT') {
+        const withdrawLockUntil = new Date(Date.now() + 60 * 60 * 1000)
         await tx.inventoryItem.create({
           data: {
             userId: winner.userId,
@@ -574,6 +613,7 @@ export async function settleWinterEventIfDue(): Promise<boolean> {
             prizePrice: prize.price,
             isExternal: false,
             lockUntil: null,
+            withdrawLockUntil,
             status: 'PENDING',
           },
         })

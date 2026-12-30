@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, Coins, Gem, Gift, Star, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowDownLeft, ArrowLeft, ChevronRight, Coins, Gem, Gift, Star, Wallet, X } from 'lucide-react'
 import { useTonConnectUI, useTonWallet } from '@tonconnect/ui-react'
 import {
   ApiError,
@@ -465,33 +465,99 @@ function DepositPageContent({
 
   return (
     <section className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-2.5">
+      {/* Шапка в стиле референса: Пополнение + круглая кнопка закрытия */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="m-0 text-[26px] font-black tracking-tight text-white">
+          Пополнение
+        </h2>
         {onBack && (
           <button
             type="button"
-            className="ghost-btn flex h-9 w-9 shrink-0 items-center justify-center"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#24242c] text-gray-200 transition hover:bg-[#30303b] active:scale-95"
             onClick={onBack}
-            aria-label="Назад"
+            aria-label="Закрыть"
           >
-            <ArrowLeft size={16} />
+            <X size={20} />
           </button>
         )}
-        <h2 className="m-0 flex items-center gap-2 text-2xl font-extrabold tracking-tight text-white">
-          <Gem size={21} className="text-[#FFD700]" />
-          Пополнить баланс
-        </h2>
       </div>
 
-      <div className="glass-card flex flex-col gap-2 px-3.5 py-2.5 text-[13px] text-gray-400">
-        <span>Текущие балансы</span>
-        <div className="grid grid-cols-3 gap-2 text-center text-xs font-extrabold text-white">
-          <strong className="inline-flex items-center justify-center gap-1">
-            <Star size={12} className="text-[#FFD700]" fill="currentColor" />
-            {safeBalance.toLocaleString('ru-RU')}
-          </strong>
-          <strong>{Number.isFinite(gramBalance ?? 0) ? (gramBalance ?? 0).toFixed(4) : '0'} Gram</strong>
-          <strong>${Number.isFinite(cryptoBalance ?? 0) ? (cryptoBalance ?? 0).toFixed(2) : '0.00'} USD</strong>
+      {/* Блок баланса с круглыми переключателями валют */}
+      <div className="flex flex-col gap-2 py-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-bold text-[#a4a6b3]">Баланс</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('grams')}
+              aria-label="Баланс Gram"
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 ${
+                tab === 'grams'
+                  ? 'bg-white text-[#1d78f2] shadow-[0_0_16px_rgba(255,255,255,0.28)]'
+                  : 'bg-[#22222a] text-[#48A9FF] hover:bg-[#2d2d37]'
+              }`}
+            >
+              <Gem size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('stars')}
+              aria-label="Баланс Stars"
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 ${
+                tab === 'stars'
+                  ? 'bg-white text-[#e5a200] shadow-[0_0_16px_rgba(255,255,255,0.28)]'
+                  : 'bg-[#22222a] text-[#c7932a] hover:bg-[#2d2d37]'
+              }`}
+            >
+              <Star size={17} fill="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('crypto')}
+              aria-label="Баланс USD"
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 ${
+                tab === 'crypto'
+                  ? 'bg-white text-[#10b981] shadow-[0_0_16px_rgba(255,255,255,0.28)]'
+                  : 'bg-[#22222a] text-[#34d399] hover:bg-[#2d2d37]'
+              }`}
+            >
+              <Coins size={17} />
+            </button>
+          </div>
         </div>
+
+        <div className="flex items-center gap-2.5">
+          <span className={`flex h-9 w-9 items-center justify-center rounded-full ${
+            tab === 'grams'
+              ? 'bg-[#2b7fff]/20 text-[#48A9FF]'
+              : tab === 'crypto'
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-[#FFD000]/20 text-[#FFD000]'
+          }`}>
+            {tab === 'grams' ? <Gem size={19} /> : tab === 'crypto' ? <Coins size={19} /> : <Star size={19} fill="currentColor" />}
+          </span>
+          <span className="text-[32px] font-black leading-none tracking-tight text-white tabular-nums">
+            {tab === 'grams'
+              ? Number.isFinite(gramBalance ?? 0) ? (gramBalance ?? 0).toFixed(2) : '0.00'
+              : tab === 'crypto'
+                ? `$${Number.isFinite(cryptoBalance ?? 0) ? (cryptoBalance ?? 0).toFixed(2) : '0.00'}`
+                : safeBalance.toLocaleString('ru-RU')}
+          </span>
+        </div>
+      </div>
+
+      {/* Кнопка Пополнить */}
+      <div className="gr-card-enter">
+        <button
+          type="button"
+          onClick={() => tapFeedback('light')}
+          className="gr-deposit-btn gr-card-sheen flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-300/40 px-4 text-[16px] font-black text-white transition active:scale-[.98]"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20">
+            <ArrowDownLeft size={16} strokeWidth={2.8} />
+          </span>
+          Пополнить
+        </button>
       </div>
 
       {toast && (
@@ -507,61 +573,89 @@ function DepositPageContent({
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Способ пополнения">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'stars'}
-          className={`rounded-xl border px-1.5 py-2 text-xs font-extrabold transition ${
-            tab === 'stars'
-              ? 'border-[#FFD700]/70 bg-[#FFD700]/15 text-[#FFE680] shadow-gold'
-              : 'border-white/10 bg-white/5 text-gray-300 hover:border-[#FFD700]/40 hover:text-white'
-          }`}
-          onClick={() => setTab('stars')}
-        >
-          <span className="inline-flex items-center gap-1">
-            <Star size={13} fill="currentColor" /> Stars
-            {starsBonusPercent > 0 && <span className="font-extrabold text-emerald-400">+{starsBonusPercent}%</span>}
-          </span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'grams'}
-          className={`rounded-xl border px-1.5 py-2 text-xs font-extrabold transition ${
-            tab === 'grams'
-              ? 'border-[#48A9FF]/70 bg-[#48A9FF]/15 text-[#A9D8FF] shadow-[0_0_18px_rgba(72,169,255,0.18)]'
-              : 'border-white/10 bg-white/5 text-gray-300 hover:border-[#48A9FF]/40 hover:text-white'
-          }`}
-          onClick={() => setTab('grams')}
-        >
-          <span className="inline-flex items-center gap-1"><Gem size={13} /> Gram <span className="font-extrabold text-emerald-400">+{gramsBonusPercent}%</span></span>
-        </button>
+      {/* Список способов пополнения (как в референсе) */}
+      <div className="flex flex-col divide-y divide-white/[0.07] border-t border-white/[0.07]" role="tablist" aria-label="Способ пополнения">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'nft'}
-          className={`rounded-xl border px-1.5 py-2 text-xs font-extrabold transition ${
-            tab === 'nft'
-              ? 'border-violet-400/70 bg-violet-400/15 text-violet-200 shadow-[0_0_18px_rgba(167,139,250,0.18)]'
-              : 'border-white/10 bg-white/5 text-gray-300 hover:border-violet-400/40 hover:text-white'
-          }`}
-          onClick={() => setTab('nft')}
+          onClick={() => {
+            tapFeedback('light')
+            setTab('nft')
+          }}
+          className={`flex w-full items-center gap-3 px-1 py-3.5 text-left transition ${tab === 'nft' ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
         >
-          <span className="inline-flex items-center gap-1"><Gift size={13} /> NFT</span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#311f2b] text-pink-400">
+            <Gift size={20} />
+          </span>
+          <span className="min-w-0 flex-1 text-[16px] font-black text-white">Подарок</span>
+          <ChevronRight size={18} className={tab === 'nft' ? 'text-white' : 'text-[#71737f]'} />
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'stars'}
+          onClick={() => {
+            tapFeedback('light')
+            setTab('stars')
+          }}
+          className={`flex w-full items-center gap-3 px-1 py-3.5 text-left transition ${tab === 'stars' ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2f2818] text-[#FFD000]">
+            <Star size={20} fill="currentColor" />
+          </span>
+          <span className="min-w-0 flex-1 text-[16px] font-black text-white">Telegram Stars</span>
+          {starsBonusPercent > 0 && (
+            <span className="text-[14px] font-black text-[#22e06b]">+{starsBonusPercent}%</span>
+          )}
+          <ChevronRight size={18} className={tab === 'stars' ? 'text-white' : 'text-[#71737f]'} />
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'grams'}
+          onClick={() => {
+            tapFeedback('light')
+            setTab('grams')
+          }}
+          className={`flex w-full items-center gap-3 px-1 py-3.5 text-left transition ${tab === 'grams' ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#212b38] text-white">
+            <Wallet size={20} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-black text-white">Кошелек TON</span>
+            <span className="mt-0.5 flex items-center gap-2 text-[11px] font-extrabold text-gray-300">
+              <span className="inline-flex items-center gap-1 text-[#48A9FF]"><Gem size={11} /> GRAM</span>
+              {gramsBonusPercent > 0 && <span className="text-[#22e06b]">+{gramsBonusPercent}%</span>}
+            </span>
+          </span>
+          <ChevronRight size={18} className={tab === 'grams' ? 'text-white' : 'text-[#71737f]'} />
+        </button>
+
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'crypto'}
-          className={`rounded-xl border px-1.5 py-2 text-xs font-extrabold transition ${
-            tab === 'crypto'
-              ? 'border-[#FF6572]/70 bg-[#FF6572]/15 text-[#FFABB2] shadow-[0_0_18px_rgba(255,101,114,0.18)]'
-              : 'border-white/10 bg-white/5 text-gray-300 hover:border-[#FF6572]/40 hover:text-white'
-          }`}
-          onClick={() => setTab('crypto')}
+          onClick={() => {
+            tapFeedback('light')
+            setTab('crypto')
+          }}
+          className={`flex w-full items-center gap-3 px-1 py-3.5 text-left transition ${tab === 'crypto' ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
         >
-          <span className="inline-flex items-center gap-1"><Coins size={13} /> Crypto <span className="font-extrabold text-emerald-400">+{cryptoBonusPercent}%</span></span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#193044] text-sky-400">
+            <Coins size={20} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-black text-white">Crypto Bot</span>
+            <span className="mt-0.5 flex items-center gap-2 text-[11px] font-extrabold text-gray-300">
+              <span className="inline-flex items-center gap-1 text-emerald-400">₮ USDT</span>
+              {cryptoBonusPercent > 0 && <span className="text-[#22e06b]">+{cryptoBonusPercent}%</span>}
+            </span>
+          </span>
+          <ChevronRight size={18} className={tab === 'crypto' ? 'text-white' : 'text-[#71737f]'} />
         </button>
       </div>
 
