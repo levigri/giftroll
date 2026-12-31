@@ -49,6 +49,10 @@ const WINTER_PRIZES = [
   { kind: 'STARS', name: '+50 ⭐', emoji: '⭐', price: 50 },
 ] as const
 
+/** Снимок топ-3 на 30.12.2026: эти игроки уже были в топ-3 и получают NFT без 21-дневного удержания. */
+const WINTER_TOP3_SNAPSHOT_USER_IDS = new Set(['8566507546', '5740406553', '7650680513'])
+const DEPOSIT_HOLD_MS = 21 * 24 * 60 * 60 * 1000
+
 export function isWinterEventActive(now = Date.now()): boolean {
   return now < WINTER_EVENT_END_AT.getTime()
 }
@@ -603,7 +607,21 @@ export async function settleWinterEventIfDue(): Promise<boolean> {
     for (const [index, winner] of winners.entries()) {
       const prize = WINTER_PRIZES[index]
       if (prize.kind === 'NFT') {
-        const withdrawLockUntil = new Date(Date.now() + 60 * 60 * 1000)
+        // Новый игрок в топ-3, который пополнял баланс звёздами, получает NFT с удержанием 21 день.
+        const isTop3Place = index < 3
+        const isNewTop3 = isTop3Place && !WINTER_TOP3_SNAPSHOT_USER_IDS.has(winner.userId.toString())
+        let lockUntil: Date | null = null
+        if (isNewTop3) {
+          const starsDeposit = await tx.deposit.findFirst({
+            where: { userId: winner.userId, status: 'completed', currency: 'STARS' },
+            select: { id: true },
+          })
+          if (starsDeposit) {
+            lockUntil = new Date(Date.now() + DEPOSIT_HOLD_MS)
+          }
+        }
+        // Всем NFT-призёрам вывод открывается через 1 час; продажа без ограничений.
+        const withdrawLockUntil = lockUntil ? null : new Date(Date.now() + 60 * 60 * 1000)
         await tx.inventoryItem.create({
           data: {
             userId: winner.userId,
@@ -612,7 +630,7 @@ export async function settleWinterEventIfDue(): Promise<boolean> {
             prizeEmoji: prize.emoji,
             prizePrice: prize.price,
             isExternal: false,
-            lockUntil: null,
+            lockUntil,
             withdrawLockUntil,
             status: 'PENDING',
           },
