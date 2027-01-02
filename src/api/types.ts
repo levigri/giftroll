@@ -46,11 +46,6 @@ export interface WinterEventState {
   participantCount?: number
   current: {
     snowballs: number
-    streakDay: number
-    hasCompletedDeposit: boolean
-    dailyStreakEligible: boolean
-    dailyClaimAvailable: boolean
-    dailyClaimLocked: boolean
     pvpRemainderStars: number
     caseSpendStars: number
     nextCaseMilestoneStars: number | null
@@ -58,6 +53,8 @@ export interface WinterEventState {
   }
   leaderboard: WinterLeaderboardEntry[]
   prizes: WinterEventPrize[]
+  /** Случайный приз среди участников: сколько игроков и сколько звёзд каждому. */
+  randomStars?: { winners: number; amount: number }
   results: Array<{
     place: number
     userId: string
@@ -65,13 +62,12 @@ export interface WinterEventState {
     firstName: string
     prize: string
   }>
-}
-
-export interface ClaimWinterDailyResponse {
-  ok: boolean
-  snowballs: number
-  streakDay: number
-  alreadyClaimed: boolean
+  bonusWinners?: Array<{
+    userId: string
+    username: string | null
+    firstName: string
+    prize: string
+  }>
 }
 
 export interface CasesResponse {

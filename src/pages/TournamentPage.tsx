@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, CalendarDays, Check, ChevronDown, Crown, Gift, LoaderCircle, Medal, Snowflake, Trophy, Users } from 'lucide-react'
-import { ApiError, claimWinterDaily, getWinterEvent } from '../api/client'
+import { AlertCircle, Check, ChevronDown, Crown, Gift, LoaderCircle, Medal, Snowflake, Trophy, Users } from 'lucide-react'
+import { ApiError, getWinterEvent } from '../api/client'
 import type { WinterEventState } from '../api/types'
-import { errorFeedback, successFeedback, tapFeedback } from '../telegram'
-import { FALLBACK_PRIZE_IMAGE, prizeImage } from '../utils/assets'
+import { tapFeedback } from '../telegram'
+import { FALLBACK_PRIZE_IMAGE, STAR_ICON, prizeImage } from '../utils/assets'
 
 interface TournamentPageProps {
   isBetaMode: boolean
@@ -18,7 +18,7 @@ interface Countdown {
   seconds: number
 }
 
-const EVENT_END_FALLBACK = '2026-12-31T19:00:00.000Z'
+const EVENT_END_FALLBACK = '2027-01-14T19:00:00.000Z'
 
 function getCountdown(endAt: string, now: number): Countdown {
   const left = Math.max(0, new Date(endAt).getTime() - now)
@@ -34,47 +34,30 @@ function pad(value: number): string {
   return value.toString().padStart(2, '0')
 }
 
-function getNextDailyReset(now: number): number {
-  const dateParts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Qyzylorda',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now)
-  const values = new Map(dateParts.map((part) => [part.type, Number(part.value)]))
-  const year = values.get('year') ?? 0
-  const month = values.get('month') ?? 1
-  const day = values.get('day') ?? 1
-  const hour = values.get('hour') ?? 0
-  const minute = values.get('minute') ?? 0
-  const second = values.get('second') ?? 0
-  const localClockAsUtc = Date.UTC(year, month - 1, day, hour, minute, second)
-  const timezoneOffsetMs = localClockAsUtc - Math.floor(now / 1_000) * 1_000
-  const nextLocalDay = new Date(Date.UTC(year, month - 1, day + 1))
-  const nextMidnightAsUtc = Date.UTC(nextLocalDay.getUTCFullYear(), nextLocalDay.getUTCMonth(), nextLocalDay.getUTCDate())
-  return nextMidnightAsUtc - timezoneOffsetMs
-}
-
-function formatTimeLeft(target: number, now: number): string {
-  const secondsLeft = Math.max(0, Math.ceil((target - now) / 1_000))
-  const hours = Math.floor(secondsLeft / 3_600)
-  const minutes = Math.floor((secondsLeft % 3_600) / 60)
-  const seconds = secondsLeft % 60
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-}
-
 function placeLabel(place: number): string {
   return `${place} место`
+}
+
+function tournamentPrizeImage(prize: { name: string; emoji: string }): string {
+  const name = prize.name.toLowerCase()
+  if (name.includes('случайн') || name.includes('random')) return '/ui/prize-random.svg'
+  if (name.includes('алмаз') || name.includes('diamond') || prize.emoji === '💎' || prize.emoji === '💍') return '/ui/prize-diamond.png'
+  if (name.includes('ракет') || name.includes('rocket') || prize.emoji === '🚀') return '/ui/prize-rocket.png'
+  if (name.includes('мишк') || name.includes('bear') || prize.emoji === '🧸') return '/ui/prize-bear.png'
+  return prizeImage(prize.name, prize.emoji, 'NFT')
+}
+
+function tournamentPrizeAnimClass(prize: { name: string; emoji: string }): string {
+  const name = prize.name.toLowerCase()
+  if (name.includes('алмаз') || name.includes('diamond') || prize.emoji === '💎') return 'gr-prize-diamond'
+  if (name.includes('ракет') || name.includes('rocket') || prize.emoji === '🚀') return 'gr-prize-rocket'
+  if (name.includes('мишк') || name.includes('bear') || prize.emoji === '🧸') return 'gr-prize-bear'
+  return 'gr-prize-bob'
 }
 
 export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: TournamentPageProps) {
   const [event, setEvent] = useState<WinterEventState | null>(null)
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -105,48 +88,25 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
     }
   }, [loadEvent, isAdmin, adminPreview])
 
-  const handleDailyClaim = async () => {
-    tapFeedback('medium')
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const result = await claimWinterDaily()
-      successFeedback()
-      setNotice(`Получено снежков: +${result.snowballs}. Серия: день ${result.streakDay}/5.`)
-      await loadEvent()
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Не удалось получить снежок'
-      setError(message)
-      errorFeedback()
-      if (err instanceof ApiError && ['ALREADY_CLAIMED', 'DEPOSIT_REQUIRED'].includes(err.code)) {
-        await loadEvent()
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const eventEnd = event?.eventEndsAt ?? EVENT_END_FALLBACK
   const countdown = getCountdown(eventEnd, now)
   const active = event?.active !== false && countdown.days + countdown.hours + countdown.minutes + countdown.seconds > 0
   const displayLeaderboard = event?.leaderboard ?? []
   const displayParticipantCount = event?.participantCount ?? event?.leaderboard.length ?? 0
   const visibleLeaderboard = displayLeaderboard.slice(0, 10)
-  const dailyResetAt = getNextDailyReset(now)
-  const dailyResetText = formatTimeLeft(dailyResetAt, now)
+  const endDateLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Asia/Qyzylorda' }).format(new Date(eventEnd))
 
   return (
     <section className="flex flex-col gap-3.5 pb-4">
       <header className="flex items-center justify-between gap-3 px-1 pt-1">
         <div>
-          <p className="m-0 text-[11px] font-bold uppercase tracking-[0.18em] text-sky-300/70">Зимнее событие GiftRoll</p>
+          <p className="m-0 text-[11px] font-bold uppercase tracking-[0.18em] text-sky-300/70">Турнир GiftRoll</p>
           <h1 className="m-0 flex items-center gap-2 text-xl font-extrabold text-white">
-            <Snowflake size={22} className="text-sky-300" /> Новогодний турнир
+            <Trophy size={22} className="text-sky-300" /> Турнир 2027
           </h1>
         </div>
-        <span className="rounded-full border border-sky-300/25 bg-sky-300/10 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
-          🎄 Зимний сезон
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/25 bg-sky-300/10 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
+          <Trophy size={11} className="text-amber-300" /> 12 дней
         </span>
       </header>
 
@@ -192,7 +152,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
         <>
           <section className="glass-card border-sky-300/15 p-5 text-center">
             <h2 className="m-0 flex items-center justify-center gap-2 text-lg font-extrabold text-white"><Trophy size={20} className="text-sky-200" /> Турнир завершён</h2>
-            <p className="mb-0 mt-1 text-xs text-gray-400">Новогодний турнир закончился. Призы уже начислены.</p>
+            <p className="mb-0 mt-1 text-xs text-gray-400">Турнир закончился. Призы уже начислены.</p>
           </section>
           <section className="glass-card border-emerald-300/15 p-3.5">
             <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-emerald-200"><Check size={16} /> Результаты</h2>
@@ -205,37 +165,77 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             ) : (
               <p className="mb-0 mt-2 text-xs text-gray-400">Результаты скоро появятся.</p>
             )}
+            {(event.bonusWinners?.length ?? 0) > 0 && (
+              <div className="mt-3 border-t border-white/[0.06] pt-2">
+                <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200/80"><Gift size={12} /> Случайный приз +10 ⭐</p>
+                <p className="mb-0 mt-1 text-[11px] leading-relaxed text-gray-300">
+                  {(event.bonusWinners ?? []).map((lucky) => (lucky.username ? `@${lucky.username}` : lucky.firstName)).join(', ')}
+                </p>
+              </div>
+            )}
           </section>
         </>
       ) : (
         <>
-          <section className="relative overflow-hidden rounded-2xl border border-sky-200/15 bg-[linear-gradient(135deg,rgba(18,32,47,.92),rgba(16,17,27,.95))] p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-100/70"><Crown size={13} className="text-amber-200" /> Лидеры турнира</h2>
-              <span className="text-[9px] font-bold text-gray-500">Топ-3</span>
+          <section className="gr-card-enter relative overflow-hidden rounded-[24px] border border-sky-200/15 bg-[radial-gradient(ellipse_at_50%_0%,rgba(251,191,36,0.12),transparent_60%),linear-gradient(150deg,rgba(18,28,44,.95),rgba(13,14,21,.98))] p-3.5 shadow-[0_14px_38px_rgba(0,0,0,0.45)]">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="m-0 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-sky-100/85"><Crown size={14} className="gr-crown-bob text-amber-300" /> Пьедестал лидеров</h2>
+              <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">Топ-3</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {Array.from({ length: 3 }, (_, index) => {
-                const place = index + 1
+            {/* Классический пьедестал: 2 место слева — 1 место выше по центру — 3 место справа */}
+            <div className="grid grid-cols-3 items-end gap-2">
+              {([2, 1, 3] as const).map((place) => {
                 const player = displayLeaderboard.find((entry) => entry.rank === place)
                 const prize = event.prizes.find((entry) => entry.place === place)
+                const isFirst = place === 1
+                const isSecond = place === 2
+                const delay = isFirst ? '0.2s' : isSecond ? '0.1s' : '0.02s'
+                const heightClass = isFirst ? 'min-h-[196px]' : isSecond ? 'min-h-[172px]' : 'min-h-[160px]'
+                const cardClass = isFirst
+                  ? 'gr-podium-gold gr-card-sheen border-amber-300/60 bg-[linear-gradient(160deg,rgba(168,118,22,0.34),rgba(24,22,28,0.96)_72%)]'
+                  : isSecond
+                    ? 'gr-podium-rise border-slate-300/35 bg-[linear-gradient(160deg,rgba(148,163,184,0.18),rgba(20,22,32,0.95)_75%)]'
+                    : 'gr-podium-rise border-orange-400/30 bg-[linear-gradient(160deg,rgba(194,104,48,0.18),rgba(20,20,28,0.95)_75%)]'
+                const badgeClass = isFirst
+                  ? 'bg-gradient-to-br from-amber-300 to-amber-500 text-[#1c1400] shadow-[0_0_12px_rgba(251,191,36,0.6)]'
+                  : isSecond
+                    ? 'bg-slate-200/20 text-slate-100 border border-slate-200/30'
+                    : 'bg-orange-400/20 text-orange-200 border border-orange-300/30'
+
                 return (
-                  <article key={place} className={`relative flex min-h-[164px] min-w-0 flex-col items-center overflow-hidden rounded-2xl border p-2 text-center ${place === 1 ? 'border-amber-200/30 bg-[linear-gradient(155deg,rgba(108,77,28,.22),rgba(22,26,39,.94))]' : 'border-sky-100/10 bg-white/[0.035]'}`}>
-                    <span className="absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded-md bg-white/[0.06] text-[9px] font-black text-gray-400">{place === 1 ? <Crown size={11} /> : place === 2 ? <Medal size={11} /> : <Trophy size={10} />}</span>
+                  <article
+                    key={place}
+                    className={`relative flex ${heightClass} min-w-0 flex-col items-center overflow-hidden rounded-2xl border p-2 text-center ${cardClass}`}
+                    style={isFirst ? undefined : { animationDelay: delay }}
+                  >
+                    <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-black ${badgeClass}`}>
+                      {isFirst ? <Crown size={12} className="gr-crown-bob" /> : isSecond ? <Medal size={12} /> : <Trophy size={11} />}
+                    </span>
                     {player?.photoUrl ? (
-                      <img src={player.photoUrl} alt="" className="mt-1 h-9 w-9 rounded-full border border-white/10 object-cover" referrerPolicy="no-referrer" />
+                      <img
+                        src={player.photoUrl}
+                        alt=""
+                        className={`mt-1.5 rounded-full object-cover ${isFirst ? 'h-11 w-11 ring-2 ring-amber-300/75 shadow-[0_0_14px_rgba(251,191,36,0.45)]' : 'h-9 w-9 border border-white/15'}`}
+                        referrerPolicy="no-referrer"
+                      />
                     ) : (
-                      <span className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-sky-100/20 bg-sky-200/[0.08] text-lg font-black text-sky-100">?</span>
+                      <span className={`mt-1.5 flex items-center justify-center rounded-full border border-sky-100/20 bg-sky-200/[0.08] font-black text-sky-100 ${isFirst ? 'h-11 w-11 text-xl ring-2 ring-amber-300/50' : 'h-9 w-9 text-base'}`}>?</span>
                     )}
-                    <span className="mt-1.5 max-w-full truncate text-[9px] font-extrabold text-white">{player ? (player.username ? `@${player.username}` : player.firstName) : 'Место свободно'}</span>
-                    <span className="mt-0.5 flex items-center gap-1 text-[10px] font-black tabular-nums text-white">{player?.snowballs ?? '—'}{player && <Snowflake size={11} className="text-sky-300" />}</span>
+                    <span className="mt-1.5 max-w-full truncate text-[9.5px] font-extrabold text-white">
+                      {player ? (player.username ? `@${player.username}` : player.firstName) : 'Свободно'}
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[10px] font-black tabular-nums text-white">
+                      {player?.snowballs ?? '—'}
+                      {player && <Snowflake size={11} className="text-sky-300" />}
+                    </span>
                     {prize && (
                       <>
-                        <span className="my-1 h-px w-full bg-white/[0.06]" />
+                        <span className="my-1.5 h-px w-full bg-white/[0.08]" />
                         <img
-                          src={prizeImage(prize.name, prize.emoji, prize.kind === 'NFT' ? 'NFT' : 'BALANCE')}
+                          src={tournamentPrizeImage(prize)}
                           alt={prize.name}
-                          className="h-11 w-11 object-contain drop-shadow-[0_4px_10px_rgba(125,211,252,.18)]"
+                          className={`${tournamentPrizeAnimClass(prize)} object-contain drop-shadow-[0_6px_14px_rgba(125,211,252,.25)] ${isFirst ? 'h-14 w-14' : 'h-11 w-11'}`}
+                          style={{ animationDelay: isFirst ? '0s' : isSecond ? '-0.8s' : '-1.6s' }}
                           loading="lazy"
                           onError={(imageEvent) => {
                             if (imageEvent.currentTarget.src !== FALLBACK_PRIZE_IMAGE) {
@@ -243,7 +243,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
                             }
                           }}
                         />
-                        <span className="mt-auto max-w-full truncate text-[8px] font-bold text-gray-300">{prize.name}</span>
+                        <span className="mt-auto max-w-full truncate pt-1 text-[8px] font-bold text-gray-200">{prize.name}</span>
                       </>
                     )}
                   </article>
@@ -252,21 +252,35 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             </div>
           </section>
 
+          <section className="gr-card-sheen relative flex items-center gap-3 overflow-hidden rounded-2xl border border-amber-300/35 bg-[linear-gradient(120deg,rgba(251,191,36,.18),rgba(16,185,129,.12))] px-3 py-3">
+            <img src={STAR_ICON} alt="" className="gr-prize-bob h-10 w-10 shrink-0 object-contain drop-shadow-[0_4px_12px_rgba(251,191,36,.55)]" loading="lazy" />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-[11px] font-extrabold leading-tight text-amber-100">Случайный приз среди участников</p>
+              <p className="m-0 mt-0.5 text-[10px] font-semibold leading-snug text-emerald-100/80">{event.randomStars?.winners ?? 10} случайных игроков получат звёзды</p>
+            </div>
+            <span className="shrink-0 rounded-lg border border-amber-200/25 bg-amber-300/15 px-2 py-1 text-[11px] font-black text-amber-100">+{event.randomStars?.amount ?? 10} ⭐</span>
+          </section>
+
           <div className="relative overflow-hidden rounded-3xl border border-sky-200/20 bg-[radial-gradient(ellipse_at_top_right,rgba(76,167,255,.2),transparent_55%),linear-gradient(145deg,rgba(21,31,55,.96),rgba(16,13,31,.98))] p-3.5 shadow-[0_16px_45px_rgba(30,70,140,.13)]">
             <Snowflake className="pointer-events-none absolute -right-3 -top-4 h-24 w-24 text-sky-100/[0.05]" />
             <div className="relative flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-100/70"><Users size={13} /> {displayParticipantCount.toLocaleString('ru-RU')} участников</span>
-              <span className="rounded-full border border-sky-200/15 bg-sky-200/[0.07] px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider text-sky-100/70">До 1 января</span>
+              <span className="rounded-full border border-sky-200/15 bg-sky-200/[0.07] px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider text-sky-100/70">До {endDateLabel}</span>
             </div>
-            <div className="relative mt-2 grid grid-cols-4 gap-1.5" aria-label="Обратный отсчёт до Нового года">
+            <div className="relative mt-2 grid grid-cols-4 gap-1.5" aria-label="Обратный отсчёт до конца турнира">
               {([
                 ['дней', countdown.days],
                 ['часов', countdown.hours],
                 ['минут', countdown.minutes],
                 ['секунд', countdown.seconds],
               ] as const).map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-white/10 bg-black/25 px-1 py-2 text-center">
-                  <div className="text-xl font-black tabular-nums leading-none text-white">{label === 'дней' ? value : pad(value)}</div>
+                <div key={label} className="rounded-xl border border-white/10 bg-black/30 px-1 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                  <div
+                    key={`${label}-${value}`}
+                    className={`text-xl font-black tabular-nums leading-none text-white ${label === 'секунд' ? 'gr-tick-pop' : ''}`}
+                  >
+                    {label === 'дней' ? value : pad(value)}
+                  </div>
                   <div className="mt-1 text-[8px] font-bold uppercase tracking-wider text-sky-100/55">{label}</div>
                 </div>
               ))}
@@ -286,52 +300,34 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
           {rulesOpen && (
             <section className="glass-card -mt-2 p-3.5">
               <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[11px] leading-relaxed text-gray-400">
+                <li>• Призы: 1 место — случайный NFT; 2 место — Алмаз (100 ⭐); 3 место — Ракета (50 ⭐); 4–5 места — Мишка (15 ⭐).</li>
+                <li>• Случайный приз: среди всех участников случайно выберем 10 игроков — каждый получит по 10 ⭐.</li>
                 <li>• Пополнения: 1 снежок за каждые 10 ⭐ эквивалента фактически оплаченной суммы. Бонусные звёзды не считаются.</li>
-                <li>• За каждое оплаченное открытие отдельно: кейс до 100 ⭐ — 0 снежков; 100–249 ⭐ — +3; 250–499 ⭐ — +5; 500–999 ⭐ — +8; 1 000–1 999 ⭐ — +15; 2 000–4 999 ⭐ — +20; от 5 000 ⭐ — +30. Например: Любитель — +3, Неоновый дроп — +3, Новогодний — +5, Профи — +8, Охотник — +15, Легенда — +30. Повторное открытие снова даёт награду за цену этого кейса. Апгрейдер не учитывается.</li>
-                <li>• Мины: снежки по сумме ставки в ⭐ начисляются только за реальный раунд, завершённый с множителем от 1.2× (вывод или полное открытие поля): 10–99 ⭐ — +1; 100–249 ⭐ — +3; 250–499 ⭐ — +5; 500–999 ⭐ — +8; 1 000–1 999 ⭐ — +15; 2 000–4 999 ⭐ — +20; от 5 000 ⭐ — +30. Первый такой раунд в «Минах» дополнительно даёт +3 снежки бонусом (один раз). Раунды с множителем ниже 1.2×, отмена пустого раунда и проигрыши снежков не дают. Бета-режим не учитывается.</li>
-                <li>• PvP: 1 снежок за каждые 10 ⭐ чистой прибыли после комиссии. Остаток переносится на следующий выигрыш.</li>
-                <li>• Ежедневная серия: день 1–5 даёт 1–5 снежков; после пропуска серия начинается заново. Для получения стрика нужен хотя бы один успешный депозит.</li>
+                <li>• Кейсы: за каждое оплаченное открытие отдельно (до 100 ⭐ — 0; 100–249 — +3; 250–499 — +5; 500–999 — +8; 1 000–1 999 — +15; 2 000–4 999 — +20; от 5 000 ⭐ — +30).</li>
+                <li>• Слоты: за каждый выигрышный спин (выплата больше ставки) снежки начисляются по уровню ставки в ⭐.</li>
+                <li>• Мины: за реальный раунд с множителем от 1.2× (10–99 ⭐ — +1; 100–249 — +3; 250–499 — +5; 500–999 — +8; 1 000–1 999 — +15; 2 000–4 999 — +20; от 5 000 ⭐ — +30). Первый такой раунд даёт +3 бонусом.</li>
+                <li>• PvP и Айс Арена: 1 снежок за каждые 10 ⭐ чистой прибыли после комиссии. Остаток переносится на следующий выигрыш.</li>
+                <li>• Рейд и Апгрейдер: снежки не начисляются.</li>
                 <li>• Бета-режим и раунды PvP с тестовым ботом в рейтинг не идут.</li>
               </ul>
             </section>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="glass-card border-sky-300/15 p-3.5">
-              <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/65"><Snowflake size={13} /> Мои снежки</p>
-              <p className="mb-0 mt-1 text-3xl font-black tabular-nums text-white">{event.current.snowballs}</p>
-              <p className="mb-0 mt-1 text-[10px] text-gray-500">{isAdmin ? 'Личный счёт · вне общего топа' : event.current.rank ? `Место в рейтинге: ${event.current.rank}` : 'Пока нет места в рейтинге'}</p>
+          <div className="glass-card flex items-center justify-between gap-3 border-sky-300/20 bg-[linear-gradient(135deg,rgba(19,35,54,0.85),rgba(16,16,22,0.95))] p-4">
+            <div>
+              <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/75"><Snowflake size={13} className="text-sky-300" /> Мои снежки</p>
+              <p className="mb-0 mt-1 text-3xl font-black tabular-nums leading-none text-white">{event.current.snowballs.toLocaleString('ru-RU')}</p>
             </div>
-            <div className="glass-card border-sky-300/15 p-3.5">
-              <p className="m-0 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200/65"><CalendarDays size={13} /> Ежедневная серия</p>
-              <p className="mb-0 mt-1 text-3xl font-black tabular-nums text-white">{event.current.streakDay}<span className="ml-1 text-sm text-gray-500">/ 5</span></p>
-              <p className="mb-0 mt-1 text-[10px] leading-snug text-gray-500">
-                {!event.current.dailyStreakEligible
-                  ? 'Пополните баланс один раз на любую сумму, чтобы получать снежки за стрик.'
-                  : event.current.dailyClaimAvailable
-                    ? 'Забирай снежок сегодня'
-                    : `Следующая снежинка через ${dailyResetText}`}
+            <div className="text-right">
+              <p className="m-0 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Позиция</p>
+              <p className="mb-0 mt-1 text-sm font-black text-sky-200">
+                {isAdmin ? 'Личный счёт' : event.current.rank ? `#${event.current.rank}` : 'Вне топа'}
+              </p>
+              <p className="mb-0 mt-0.5 text-[9.5px] font-semibold text-gray-500">
+                {isAdmin ? 'вне общего топа' : 'Слоты · Айс · Мины'}
               </p>
             </div>
           </div>
-
-          {active && (
-            <button
-              type="button"
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200/35 bg-gradient-to-r from-sky-200 to-blue-300 px-4 py-3 text-sm font-black text-[#101827] shadow-[0_8px_28px_rgba(95,174,255,.18)] transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!event.current.dailyClaimAvailable || busy || isBetaMode}
-              onClick={() => void handleDailyClaim()}
-            >
-              {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Snowflake size={17} />}
-              {busy
-                ? 'Зачисляем…'
-                : !event.current.dailyStreakEligible
-                  ? 'Пополните баланс для стрика'
-                  : event.current.dailyClaimAvailable
-                    ? 'Забрать снежок сегодня'
-                    : `Следующая через ${dailyResetText}`}
-            </button>
-          )}
 
           {event.settled && event.results.length > 0 && (
             <section className="glass-card border-emerald-300/15 p-3.5">
@@ -351,11 +347,15 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             </div>
             <div className="mt-2.5 flex flex-col">
               {displayLeaderboard.length === 0 ? (
-                <p className="mb-0 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-xs text-gray-500">Пока нет участников. Забери снежок и стань первым!</p>
-              ) : visibleLeaderboard.map((player) => {
+                <p className="mb-0 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-xs text-gray-500">Пока нет участников. Сыграй в новый режим и стань первым!</p>
+              ) : visibleLeaderboard.map((player, index) => {
                 const prize = event.prizes.find((item) => item.place === player.rank)
                 return (
-                  <div key={`${player.rank}-${player.username ?? player.firstName}`} className={`grid grid-cols-[24px_30px_minmax(0,1fr)_auto_26px] items-center gap-2 border-b border-white/[0.06] py-2 last:border-b-0 ${player.isMe ? 'rounded-lg bg-sky-300/[0.07] px-1 text-sky-100' : 'text-gray-300'}`}>
+                  <div
+                    key={`${player.rank}-${player.username ?? player.firstName}`}
+                    className={`gr-rank-in grid grid-cols-[24px_30px_minmax(0,1fr)_auto_26px] items-center gap-2 border-b border-white/[0.06] py-2 last:border-b-0 transition-colors hover:bg-white/[0.025] ${player.isMe ? 'rounded-lg bg-sky-300/[0.09] px-1 text-sky-100' : 'text-gray-300'}`}
+                    style={{ animationDelay: `${Math.min(index, 9) * 45}ms` }}
+                  >
                     <span className={`text-[10px] font-black tabular-nums ${player.rank <= 3 ? 'text-amber-200' : 'text-gray-500'}`}>{player.rank}</span>
                     {player.photoUrl ? (
                       <img src={player.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" referrerPolicy="no-referrer" />
@@ -364,7 +364,21 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
                     )}
                     <span className="min-w-0 truncate text-[11px] font-bold">{player.username ? `@${player.username}` : player.firstName}{player.isMe ? ' · вы' : ''}</span>
                     <span className="flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-white">{player.snowballs.toLocaleString('ru-RU')} <Snowflake size={12} className="text-sky-300" /></span>
-                    <span className="text-right text-sm" title={prize ? `${placeLabel(player.rank)}: ${prize.name}` : 'Приз не предусмотрен'}>{prize?.emoji ?? ''}</span>
+                    <span className="flex justify-end" title={prize ? `${placeLabel(player.rank)}: ${prize.name}` : 'Приз не предусмотрен'}>
+                      {prize && (
+                        <img
+                          src={tournamentPrizeImage(prize)}
+                          alt={prize.name}
+                          className="h-6 w-6 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,.35)]"
+                          loading="lazy"
+                          onError={(imageEvent) => {
+                            if (imageEvent.currentTarget.src !== FALLBACK_PRIZE_IMAGE) {
+                              imageEvent.currentTarget.src = FALLBACK_PRIZE_IMAGE
+                            }
+                          }}
+                        />
+                      )}
+                    </span>
                   </div>
                 )
               })}

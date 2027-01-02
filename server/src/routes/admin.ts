@@ -6,7 +6,7 @@ import { authenticateTelegram } from '../middleware/auth.js'
 import { prisma } from '../db/prisma.js'
 import { allCases } from '../data/cases.js'
 import { getTaskDefinition, getTaskDefinitions } from '../services/taskDefinitions.js'
-import { notifyWinterTopFiveDisplacements, recordWinterAdminGrant } from '../services/winterEvent.js'
+import { WINTER_EVENT_ID, notifyWinterTopFiveDisplacements, recordWinterAdminGrant } from '../services/winterEvent.js'
 import type { GameCurrency } from '../utils/gameCurrency.js'
 
 function formatMoney(amount: number, currency: GameCurrency): string {
@@ -46,10 +46,7 @@ const taskUpdateSchema = z.object({
 
 const banSchema = z.object({ reason: z.string().trim().min(1).max(160) })
 const winterGrantSchema = z.object({
-  snowballs: z.number().int().min(0).max(100_000).default(0),
-  unlockDailyStreak: z.boolean().default(false),
-}).refine((value) => value.snowballs > 0 || value.unlockDailyStreak, {
-  message: 'Укажи снежинки или разреши ежедневную серию',
+  snowballs: z.number().int().min(1).max(100_000),
 })
 
 async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -95,23 +92,13 @@ export const adminRoutes: FastifyPluginAsync = async (fastify) => {
       const target = await prisma.user.findUnique({ where: { id }, select: { id: true, username: true } })
       if (!target) return reply.code(404).send({ error: 'Игрок не найден', code: 'USER_NOT_FOUND' })
 
-      const { snowballs, unlockDailyStreak } = parsed.data
+      const { snowballs } = parsed.data
       const result = await prisma.$transaction(async (tx) => {
-        if (snowballs === 0) {
-          await tx.winterEventProgress.upsert({ where: { userId: id }, create: { userId: id }, update: {} })
-        }
-        const displacements = snowballs > 0
-          ? await recordWinterAdminGrant(tx, id, `admin:${randomUUID()}`, snowballs)
-          : []
-        if (unlockDailyStreak) {
-          await tx.winterEventProgress.update({
-            where: { userId: id },
-            data: { dailyStreakUnlocked: true },
-          })
-        }
+        const progressKey = { eventId_userId: { eventId: WINTER_EVENT_ID, userId: id } }
+        const displacements = await recordWinterAdminGrant(tx, id, `admin:${randomUUID()}`, snowballs)
         const progress = await tx.winterEventProgress.findUniqueOrThrow({
-          where: { userId: id },
-          select: { snowballs: true, dailyStreakUnlocked: true },
+          where: progressKey,
+          select: { snowballs: true },
         })
         return { progress, displacements }
       })

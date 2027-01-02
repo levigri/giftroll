@@ -61,7 +61,7 @@ model User {
   promoCodeRedemptions PromoCodeRedemption[]
   upgraderAttempts UpgraderAttempt[]
   minesRounds  MinesRound[]
-  winterEventProgress WinterEventProgress?
+  winterEventProgress WinterEventProgress[]
   winterEventLedger WinterEventLedger[]
   winterSnowflakeGifts WinterSnowflakeGift[]
   monthlyStoryCaseProgress MonthlyStoryCaseProgress?
@@ -418,7 +418,8 @@ model SlotSpin {
 }
 
 model WinterEventProgress {
-  userId              BigInt   @id
+  eventId             String   @default("winter-2026")
+  userId              BigInt
   snowballs           Int      @default(0)
   streakDay           Int      @default(0)
   lastStreakDate      String?
@@ -430,7 +431,8 @@ model WinterEventProgress {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([snowballs])
+  @@id([eventId, userId])
+  @@index([eventId, snowballs])
   @@map("winter_event_progress")
 }
 

@@ -32,7 +32,6 @@ import type {
   TransactionEntry,
   TasksResponse,
   ClaimTaskResponse,
-  ClaimWinterDailyResponse,
   UpgraderResult,
   WinterEventState,
 } from './types'
@@ -563,10 +562,6 @@ export async function openTask(taskId: string): Promise<void> {
 
 export async function getWinterEvent(): Promise<WinterEventState> {
   return request<WinterEventState>('/api/winter-event')
-}
-
-export async function claimWinterDaily(): Promise<ClaimWinterDailyResponse> {
-  return request<ClaimWinterDailyResponse>('/api/winter-event/daily-claim', { method: 'POST' })
 }
 
 export async function claimTask(taskId: string): Promise<ClaimTaskResponse> {

@@ -30,8 +30,7 @@ import { initUserbot, stopUserbot } from './services/userbot.js'
 import { notifyDailyBonusReady } from './services/bot.js'
 import { checkNicknameTask } from './services/nickname.js'
 import { getPriceSnapshot, startPricePoller, stopPricePoller, subscribePriceUpdates } from './services/pricePoller.js'
-import { settleWinterEventIfDue } from './services/winterEvent.js'
-import { WINTER_EVENT_END_AT } from './data/cases.js'
+import { settleWinterEventIfDue, TOURNAMENT_END_AT } from './services/winterEvent.js'
 import { winterEventRoutes } from './routes/winterEvent.js'
 
 const DAILY_REMINDER_INTERVAL_MS = 30 * 60 * 1000
@@ -257,7 +256,7 @@ const start = async () => {
   void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))
   winterEventSettlementTimeout = setTimeout(() => {
     void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))
-  }, Math.max(0, WINTER_EVENT_END_AT.getTime() - Date.now()))
+  }, Math.max(0, TOURNAMENT_END_AT.getTime() - Date.now()))
   winterEventSettlementTimeout.unref()
   winterEventSettlementTimer = setInterval(() => {
     void settleWinterEventIfDue().catch((error: unknown) => fastify.log.error(error, '[WinterEvent] settlement failed'))

@@ -6,11 +6,6 @@ import { processWagering } from './deposit.js'
 import { logTransaction } from './transaction.js'
 import { logDrop, getUsername } from './drops.js'
 import {
-  notifyWinterTopFiveDisplacements,
-  recordWinterGameBet,
-  type WinterTopFiveDisplacement,
-} from './winterEvent.js'
-import {
   balanceForCurrency,
   balanceUpdate,
   currencyLabel,
@@ -328,14 +323,11 @@ export async function joinRaid(
           ...(startTimer ? { startedAt: new Date() } : {}),
         },
       })
-      // Снежинки за взнос начисляем как за ставку в игре (по уровню ставки).
-      const winterDisplacements = await recordWinterGameBet(tx, userId, 'RAID', `${round.id}:${userId}`, betStars, true)
       return {
         round,
         participants,
         startTimer,
         newBalance: currentBalance - amount,
-        winterDisplacements,
       }
     },
     { timeout: 10000 },
@@ -344,7 +336,6 @@ export async function joinRaid(
   if (result.startTimer) {
     scheduleSpin(result.round.id, roundEndsAt(result.round.startedAt))
   }
-  await notifyWinterTopFiveDisplacements(result.winterDisplacements)
 
   return {
     ok: true,
