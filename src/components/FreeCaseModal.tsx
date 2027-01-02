@@ -314,7 +314,7 @@ export default function FreeCaseModal({
 
     const botUsername = (import.meta.env.VITE_BOT_USERNAME?.trim() || 'Giftrollgamebot').replace(/^@/, '')
     const referralLink = `https://t.me/${botUsername}?startapp=${encodeURIComponent(monthlyCase.referralCode)}`
-    const imageUrl = new URL('/monthly-case-story.png', window.location.origin).toString()
+    const imageUrl = new URL('/monthly-case-story.jpg', window.location.origin).toString()
     setMonthlyBusy(true)
     setNotice(null)
     try {
