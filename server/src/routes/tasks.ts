@@ -7,7 +7,6 @@ import { getTaskDefinition, getTaskDefinitions } from '../services/taskDefinitio
 import { checkNicknameTask, NICKNAME_CLAIM_WINDOW_MS, NICKNAME_REWARD_INTERVAL_MS, nicknameRewardForLevel } from '../services/nickname.js'
 import { GameError } from '../services/game.js'
 import { logTransaction } from '../services/transaction.js'
-import { notifyWinterTopFiveDisplacements, recordWinterAdminGrant } from '../services/winterEvent.js'
 
 const DAILY_STREAK_TARGET = 7
 
@@ -114,7 +113,7 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             title: task.title,
             description: task.description,
             reward: completion.reward ?? task.reward,
-            snowballsReward: task.snowballsReward ?? 0,
+            snowballsReward: 0,
             emoji: task.emoji,
             completed: completion.completed,
             claimed: task.type === 'nickname_streak' ? false : claimedIds.has(task.id),
@@ -284,14 +283,9 @@ export const tasksRoutes: FastifyPluginAsync = async (fastify) => {
             select: { balance: true },
           })
           await logTransaction(user.id, 'TASK_REWARD', task.reward, `Задание: ${task.title}`, tx)
-          const snowballsReward = task.snowballsReward ?? 0
-          const displacements = snowballsReward > 0
-            ? await recordWinterAdminGrant(tx, user.id, task.id, snowballsReward, 'TASK')
-            : []
-          return { newBalance: updated.balance, reward: task.reward, snowballsReward, displacements }
+          return { newBalance: updated.balance, reward: task.reward, snowballsReward: 0, displacements: [] }
         })
 
-        await notifyWinterTopFiveDisplacements(claimResult.displacements)
         const { displacements: _displacements, ...claimResponse } = claimResult
         return { ok: true, ...claimResponse }
       } catch (err) {

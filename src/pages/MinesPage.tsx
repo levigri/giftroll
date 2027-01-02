@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bomb, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Bomb, Gem, Minus, Plus, RotateCcw } from 'lucide-react'
 import type { GameCurrency, MinesRoundView } from '../api/types'
 import {
   ApiError,
@@ -277,15 +277,15 @@ export default function MinesPage({
   if (isPlaying) {
     statusText = `Открыто безопасных клеток: ${safeOpened}`
   } else if (realStatus === 'lost') {
-    statusText = '💣 Мина! Раунд проигран.'
+    statusText = 'Мина! Раунд проигран.'
   } else if (realStatus === 'cashed' && realRound) {
-    statusText = `✨ Выигрыш ${formatCurrency(realRound.payout, realRound.currency)} зачислен на баланс.`
+    statusText = `Выигрыш ${formatCurrency(realRound.payout, realRound.currency)} зачислен на баланс.`
   }
 
   const canCashout = isPlaying && safeOpened >= 1
 
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/10 bg-[radial-gradient(ellipse_at_50%_45%,rgba(12,50,31,.38),transparent_65%),linear-gradient(160deg,#090e0c,#080b0a_65%,#0d1510)] p-4 shadow-[0_16px_40px_rgba(0,0,0,.28)]">
+    <section className="gr-card-enter relative isolate overflow-hidden rounded-[26px] border border-emerald-300/15 bg-[radial-gradient(ellipse_at_50%_38%,rgba(16,185,129,.22),transparent_65%),linear-gradient(160deg,#0c1411,#0a0b0f_65%,#0d1512)] p-4 shadow-[0_16px_44px_rgba(0,0,0,.45)]">
       <span aria-hidden="true" className="pointer-events-none absolute left-[14%] top-[22%] text-xs text-emerald-300/15">❄</span>
       <span aria-hidden="true" className="pointer-events-none absolute right-[16%] top-[38%] text-sm text-emerald-300/20">❄</span>
       <span aria-hidden="true" className="pointer-events-none absolute bottom-[30%] left-[8%] text-sm text-emerald-300/15">❄</span>
@@ -373,15 +373,21 @@ export default function MinesPage({
               aria-label={showMine ? `Мина, клетка ${index + 1}` : `Клетка ${index + 1}`}
               disabled={!isPlaying || isRevealed || busy || cellBusy}
               onClick={() => void handleTileClick(index)}
-              className={`aspect-square min-w-0 rounded-lg border text-sm font-extrabold transition active:scale-95 disabled:cursor-default sm:rounded-xl sm:text-lg ${
+              className={`flex aspect-square min-w-0 items-center justify-center rounded-xl border text-sm font-extrabold transition active:scale-95 disabled:cursor-default ${
                 showMine
-                  ? 'border-rose-400/30 bg-rose-500/20 text-rose-200'
+                  ? 'border-rose-400/50 bg-[radial-gradient(circle_at_30%_25%,rgba(251,113,133,0.4),rgba(136,19,55,0.6))] text-rose-100 shadow-[0_0_18px_rgba(244,63,94,0.35)]'
                   : showSafe
-                    ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-200 shadow-[0_0_14px_rgba(52,211,153,.16)]'
-                    : 'border-white/[0.07] bg-white/[0.035] text-gray-700 hover:border-emerald-300/25 hover:bg-emerald-300/[0.06]'
+                    ? 'border-emerald-300/55 bg-[radial-gradient(circle_at_30%_25%,rgba(110,231,183,0.4),rgba(6,78,59,0.55))] text-emerald-100 shadow-[0_0_18px_rgba(52,211,153,0.32)]'
+                    : 'border-white/[0.08] bg-gradient-to-b from-[#1f2623] to-[#131716] text-gray-600 hover:border-emerald-300/35 hover:bg-emerald-400/[0.08]'
               }`}
             >
-              {showMine ? '💣' : showSafe ? '◆' : '·'}
+              {showMine ? (
+                <Bomb size={boardDimension >= 7 ? 14 : 20} className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]" />
+              ) : showSafe ? (
+                <Gem size={boardDimension >= 7 ? 14 : 20} className="drop-shadow-[0_0_8px_rgba(110,231,183,0.75)]" />
+              ) : (
+                <span className="h-1.5 w-1.5 rounded-full bg-white/15" />
+              )}
             </button>
           )
         })}
@@ -417,8 +423,9 @@ export default function MinesPage({
           >
             <Minus size={16} />
           </button>
-          <div className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/[0.035] text-sm font-extrabold text-white">
-            {mineCount}<span className="text-base">💣</span>
+          <div className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] text-sm font-extrabold text-white">
+            <span>{mineCount}</span>
+            <Bomb size={16} className="text-rose-400" />
           </div>
           <button
             type="button"

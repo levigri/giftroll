@@ -383,9 +383,9 @@ export class SolarisEngine {
       const r = 68 + Math.random() * 95;
       this.clouds.push({
         x: Math.cos(a) * r,
-        y: 44 + Math.random() * 26,
+        y: 32 + Math.random() * 20,
         z: Math.sin(a) * r,
-        scale: [1.1 + Math.random() * 1.6, 0.55 + Math.random() * 0.45, 0.8 + Math.random() * 1.1],
+        scale: [1.15 + Math.random() * 1.5, 0.55 + Math.random() * 0.45, 0.85 + Math.random() * 1.1],
         speed: 1.4 + Math.random() * 1.8,
         yaw: Math.random() * 6.28
       });

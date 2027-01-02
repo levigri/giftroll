@@ -46,15 +46,6 @@ function sectorPath(startDeg: number, endDeg: number): string {
   return `M ${CENTER} ${CENTER} L ${x1} ${y1} A ${RADIUS} ${RADIUS} 0 ${largeArc} 1 ${x2} ${y2} Z`
 }
 
-/** Детерминированный оттенок участника из его id — у одного игрока он всегда один. */
-function hueOf(userId: string): number {
-  let hash = 0
-  for (let i = 0; i < userId.length; i += 1) {
-    hash = (hash * 31 + userId.charCodeAt(i)) % 100000
-  }
-  return (hash * 137.508) % 360
-}
-
 /** Ник участника для легенды: у меня — с пометкой «(ты)». */
 export function nameOf(participant: PvpParticipantView): string {
   const base = participant.username ?? (participant.isBot ? 'Test Bot' : 'Игрок')
@@ -175,8 +166,8 @@ function PvpRoulette({
 
     let angle = 0
 
-    return ordered.map((participant) => {
-      const hue = hueOf(participant.userId)
+    const palette = ['#f5a623', '#c850e8', '#38bdf8', '#22c55e', '#fb7185', '#a78bfa']
+    return ordered.map((participant, idx) => {
       const sweep = (participant.stars / total) * 360
       const percent = (participant.stars / total) * 100
       const sector: Sector = {
@@ -187,7 +178,7 @@ function PvpRoulette({
         start: angle,
         sweep,
         center: angle + sweep / 2,
-        color: `hsl(${hue.toFixed(0)} 70% 50%)`,
+        color: palette[idx % palette.length],
         percent,
       }
       angle += sweep
@@ -363,20 +354,22 @@ function PvpRoulette({
           ))}
         </g>
 
-        <circle cx={CENTER} cy={CENTER} r={25} fill="#111018" stroke="rgba(255,255,255,0.9)" strokeWidth={2} />
+        <circle cx={CENTER} cy={CENTER} r={62} fill="#16161d" stroke="#2c2c38" strokeWidth={4} />
+        <circle cx={CENTER} cy={CENTER} r={54} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={2} strokeDasharray="2 11.6" />
         <text
           x={CENTER}
           y={CENTER + 1}
           textAnchor="middle"
           dominantBaseline="middle"
           className="pvp-roulette__center-label"
+          style={{ fontSize: 24, fontWeight: 900, fill: '#ffffff' }}
         >
           VS
         </text>
         <polygon
-          points={`${CENTER - 10},0 ${CENTER + 10},0 ${CENTER},23`}
-          fill="#ffd700"
-          stroke="#fff2a6"
+          points={`${CENTER - 11},0 ${CENTER + 11},0 ${CENTER},26`}
+          fill="#ffffff"
+          stroke="#16161d"
           strokeWidth={1.5}
           className="pvp-roulette__pointer"
         />

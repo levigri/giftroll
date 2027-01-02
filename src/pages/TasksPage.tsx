@@ -84,8 +84,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
       const result = await claimTask(task.id)
       onBalanceChange(result.newBalance)
       successFeedback()
-      const snowballs = result.snowballsReward ?? task.snowballsReward ?? 0
-      setNotice(snowballs > 0 ? `+${snowballs} ❄️ и +${result.reward} ⭐ зачислено` : `+${result.reward} ⭐ зачислено`)
+      setNotice(`+${result.reward} ⭐ зачислено`)
       await loadTasks()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_CLAIMED') {
@@ -192,9 +191,6 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                   )}
                   <div className="mb-2 flex items-center gap-1 text-xs font-extrabold text-[#FFD700]">
                     <Star size={12} fill="currentColor" /> {task.type === 'nickname_streak' ? 'До 3 ⭐' : `+${task.reward} ⭐`}
-                    {(task.snowballsReward ?? 0) > 0 && (
-                      <span className="ml-1 text-sky-300">+{task.snowballsReward} ❄️</span>
-                    )}
                   </div>
 
                   {task.progressTarget !== undefined && !task.completed && (
@@ -246,7 +242,7 @@ export default function TasksPage({ balance, onBalanceChange }: TasksPageProps) 
                     </button>
                   ) : task.completed ? (
                     <button type="button" className="gold-btn px-3 py-2 text-xs" disabled={busy} onClick={() => void handleClaim(task)}>
-                      {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐${(task.snowballsReward ?? 0) > 0 ? ` и +${task.snowballsReward} ❄️` : ''}`}
+                      {busy ? 'Зачисляем…' : `Забрать +${task.reward} ⭐`}
                     </button>
                   ) : (
                     <div className="flex flex-wrap gap-2">

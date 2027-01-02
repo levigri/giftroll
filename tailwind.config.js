@@ -4,9 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        night: '#0B0C10',
+        night: '#0B0B0F',
+        panel: '#17171D',
+        surface: '#1D1D24',
         violet: '#8A2BE2',
-        gold: '#FFD700',
+        gold: '#FFD000',
+        emerald: '#16C759',
       },
       fontFamily: {
         sans: ['Manrope', 'Inter', 'system-ui', 'sans-serif'],

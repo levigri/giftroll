@@ -18,13 +18,17 @@ import type {
   MultiCaseOpenResponse,
   OpenCaseResponse,
   PvpCurrentResponse,
+  PvpGame,
   PvpHistoryEntry,
   PvpJoinResponse,
   PvpRoundView,
   PromoCheckResponse,
   PromoOpenResponse,
+  RaidRoundView,
   ReferralStats,
   SellNftResponse,
+  SlotSpinView,
+  SlotStateView,
   TransactionEntry,
   TasksResponse,
   ClaimTaskResponse,
@@ -297,16 +301,23 @@ export async function openPromoCase(code: string): Promise<PromoOpenResponse> {
 
 /* ---------- PvP «Рулетка на толпу» ---------- */
 
-/** Текущее лобби (polling раз в секунду). */
-export async function pvpGetCurrent(currency: GameCurrency = 'STARS'): Promise<PvpCurrentResponse> {
-  return request<PvpCurrentResponse>(`/api/pvp/current?currency=${currency}`)
+/** Текущее лобби (polling раз в секунду). game='ice' — «Айс Арена». */
+export async function pvpGetCurrent(
+  currency: GameCurrency = 'STARS',
+  game: PvpGame = 'pvp',
+): Promise<PvpCurrentResponse> {
+  return request<PvpCurrentResponse>(`/api/pvp/current?currency=${currency}&game=${game}`)
 }
 
 /** Войти в общее лобби со ставкой stars. */
-export async function pvpJoin(stars: number, currency: GameCurrency = 'STARS'): Promise<PvpJoinResponse> {
+export async function pvpJoin(
+  stars: number,
+  currency: GameCurrency = 'STARS',
+  game: PvpGame = 'pvp',
+): Promise<PvpJoinResponse> {
   return request<PvpJoinResponse>('/api/pvp/join', {
     method: 'POST',
-    body: JSON.stringify({ stars, currency }),
+    body: JSON.stringify({ stars, currency, game }),
   })
 }
 
@@ -391,6 +402,39 @@ export async function minesCashout(roundId: string): Promise<MinesRoundView> {
 /** Незавершённый раунд игрока (если есть). */
 export async function minesGetActive(): Promise<{ round: MinesRoundView | null }> {
   return request<{ round: MinesRoundView | null }>('/api/mines/active')
+}
+
+/* ---------- «Слоты» ---------- */
+
+/** Состояние слотов: бесплатные спины, общий множитель и таблица выплат. */
+export async function slotsGetState(): Promise<SlotStateView> {
+  return request<SlotStateView>('/api/slots/state')
+}
+
+/** Один спин (или бесплатный спин, если они остались). */
+export async function slotsSpin(bet: number, currency: GameCurrency = 'STARS'): Promise<SlotSpinView> {
+  return request<SlotSpinView>('/api/slots/spin', {
+    method: 'POST',
+    body: JSON.stringify({ bet, currency }),
+  })
+}
+
+/* ---------- «Рейд» ---------- */
+
+/** Текущий рейд (polling). */
+export async function raidGetCurrent(currency: GameCurrency = 'STARS'): Promise<{ round: RaidRoundView | null }> {
+  return request<{ round: RaidRoundView | null }>(`/api/raid/current?currency=${currency}`)
+}
+
+/** Сделать взнос в общий банк рейда. */
+export async function raidJoin(
+  amount: number,
+  currency: GameCurrency = 'STARS',
+): Promise<{ ok: true; roundId: string; round: RaidRoundView; newBalance: number }> {
+  return request<{ ok: true; roundId: string; round: RaidRoundView; newBalance: number }>('/api/raid/join', {
+    method: 'POST',
+    body: JSON.stringify({ amount, currency }),
+  })
 }
 
 /* ---------- Пополнение баланса ---------- */

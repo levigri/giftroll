@@ -188,7 +188,26 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
         <div className="glass-card flex items-center justify-center gap-2 p-7 text-sm font-semibold text-gray-400">
           <LoaderCircle size={17} className="animate-spin" /> Загружаем турнир…
         </div>
-      ) : event ? (
+      ) : event ? (!active ? (
+        <>
+          <section className="glass-card border-sky-300/15 p-5 text-center">
+            <h2 className="m-0 flex items-center justify-center gap-2 text-lg font-extrabold text-white"><Trophy size={20} className="text-sky-200" /> Турнир завершён</h2>
+            <p className="mb-0 mt-1 text-xs text-gray-400">Новогодний турнир закончился. Призы уже начислены.</p>
+          </section>
+          <section className="glass-card border-emerald-300/15 p-3.5">
+            <h2 className="m-0 flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-wider text-emerald-200"><Check size={16} /> Результаты</h2>
+            {event.results.length > 0 ? (
+              <div className="mt-2 flex flex-col gap-1.5">
+                {event.results.map((result) => (
+                  <p key={result.place} className="m-0 text-xs text-gray-300">{result.place}. {result.username ? `@${result.username}` : result.firstName} — {result.prize}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="mb-0 mt-2 text-xs text-gray-400">Результаты скоро появятся.</p>
+            )}
+          </section>
+        </>
+      ) : (
         <>
           <section className="relative overflow-hidden rounded-2xl border border-sky-200/15 bg-[linear-gradient(135deg,rgba(18,32,47,.92),rgba(16,17,27,.95))] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -365,7 +384,7 @@ export default function TournamentPage({ isBetaMode, isAdmin, adminProfile }: To
             )}
           </section>
         </>
-      ) : (
+      )) : (
         <div className="glass-card p-5 text-center text-sm text-gray-400">Турнир сейчас недоступен</div>
       )}
     </section>

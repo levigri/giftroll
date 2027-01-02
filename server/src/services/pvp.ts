@@ -50,6 +50,9 @@ const STALE_SPIN_MS = 15_000
 
 export type PvpRoundStatus = 'open' | 'spinning' | 'finished'
 
+/** Вид PvP-игры: обычная рулетка или «Айс Арена» (шарик по зонам). */
+export type PvpGame = 'pvp' | 'ice'
+
 export interface PvpParticipantView {
   userId: string
   username: string | null
@@ -234,10 +237,15 @@ function winnerNameOf(participants: PvpParticipant[], winnerId: bigint | null): 
   return winner.username ?? (winner.isBot ? BOT_NAME : null)
 }
 
-async function findActiveRound(currency: GameCurrency, viewerId: bigint): Promise<PvpRound | null> {
+async function findActiveRound(
+  currency: GameCurrency,
+  viewerId: bigint,
+  game: PvpGame = 'pvp',
+): Promise<PvpRound | null> {
   return prisma.pvpRound.findFirst({
     where: {
       status: { in: ['open', 'spinning'] },
+      game,
       OR: [{ currency }, { participants: { some: { userId: viewerId } } }],
     },
     orderBy: { createdAt: 'desc' },
@@ -267,8 +275,9 @@ async function buildRoundView(round: PvpRound, viewerId: bigint): Promise<PvpRou
 export async function getCurrentRound(
   viewerId: bigint,
   currency: GameCurrency = 'STARS',
+  game: PvpGame = 'pvp',
 ): Promise<{ round: PvpRoundView | null }> {
-  const round = await findActiveRound(currency, viewerId)
+  const round = await findActiveRound(currency, viewerId, game)
 
   if (!round) {
     // Если активного раунда нет, проверяем недавно завершённый (последние 3.5 секунды),
@@ -276,6 +285,7 @@ export async function getCurrentRound(
     const recentFinished = await prisma.pvpRound.findFirst({
       where: {
         status: 'finished',
+        game,
         finishedAt: { gte: new Date(Date.now() - 3500) },
         OR: [{ currency }, { participants: { some: { userId: viewerId } } }],
       },
@@ -308,6 +318,7 @@ export async function joinRound(
   username: string | null,
   stake: number,
   currency: GameCurrency = 'STARS',
+  game: PvpGame = 'pvp',
 ): Promise<PvpJoinResult> {
   const currencyFactor = await getCurrencyFactor(currency)
   assertBetAmount(stake, currency, currencyFactor)
@@ -334,7 +345,7 @@ export async function joinRound(
       }
 
       const active = await tx.pvpRound.findFirst({
-        where: { status: 'open', currency },
+        where: { status: 'open', currency, game },
         orderBy: { createdAt: 'desc' },
       })
 
@@ -351,7 +362,7 @@ export async function joinRound(
         // Первый игрок открывает раунд, но отсчёт ещё НЕ идёт: startedAt = null,
         // таймер запустится, когда в лобби появится второй участник.
         round = await tx.pvpRound.create({
-          data: { status: 'open', currency, startedAt: null },
+          data: { status: 'open', currency, game, startedAt: null },
         })
       }
 

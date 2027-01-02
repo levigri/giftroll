@@ -4,16 +4,18 @@
 
 /* ---------- Дизайн-токены GiftRoll ---------- */
 :root {
-  --gr-bg: #0b0c10;
-  --gr-surface: rgba(255, 255, 255, 0.05);
-  --gr-surface-strong: rgba(255, 255, 255, 0.08);
-  --gr-border: rgba(255, 255, 255, 0.1);
-  --gr-gold: #ffd700;
-  --gr-gold-deep: #ffa500;
+  --gr-bg: #0b0b0f;
+  --gr-panel: #15151b;
+  --gr-surface: #1d1d24;
+  --gr-surface-strong: #262630;
+  --gr-border: rgba(255, 255, 255, 0.08);
+  --gr-gold: #ffd000;
+  --gr-gold-deep: #e09600;
   --gr-gold-text: #1a1400;
-  --gr-violet: #8a2be2;
+  --gr-violet: #9b51e0;
+  --gr-emerald: #18c958;
   --gr-text: #ffffff;
-  --gr-muted: #9ca3af;
+  --gr-muted: #989aa6;
 
   /* Telegram-тема: макет рисуется на своих цветах, но компоненты читают эти переменные. */
   --tg-theme-bg-color: var(--gr-bg);
@@ -45,8 +47,8 @@ body {
   color: var(--gr-text);
   background-color: var(--gr-bg);
   background-image:
-    radial-gradient(720px 420px at 15% -10%, rgba(138, 43, 226, 0.22), transparent 65%),
-    radial-gradient(640px 380px at 100% 0%, rgba(255, 215, 0, 0.12), transparent 60%);
+    radial-gradient(640px 380px at 50% -12%, rgba(255, 255, 255, 0.045), transparent 65%),
+    radial-gradient(520px 320px at 15% 100%, rgba(120, 40, 200, 0.08), transparent 65%);
   background-attachment: fixed;
   background-repeat: no-repeat;
   -webkit-font-smoothing: antialiased;
@@ -101,13 +103,84 @@ select {
 }
 
 @layer components {
-  /* Стеклянная карточка — основной контейнер интерфейса. */
+  /* Тёмная обсидиановая карточка — основной контейнер интерфейса. */
   .glass-card {
-    @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md;
+    @apply rounded-3xl border border-white/[0.08] bg-[#18181f]/95 backdrop-blur-md;
   }
 
   .glass-card--hover {
-    @apply transition duration-200 hover:-translate-y-0.5 hover:border-[#8A2BE2]/60 hover:bg-white/[0.07] hover:shadow-violet;
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#1f1f28];
+  }
+
+  /* Глянцевая зелёная CTA-кнопка (как «Пополнить» в референсе). */
+  .gr-deposit-btn {
+    background:
+      repeating-conic-gradient(
+        from 0deg at 50% 50%,
+        rgba(255, 255, 255, 0.12) 0deg 10deg,
+        transparent 10deg 26deg
+      ),
+      radial-gradient(circle at 30% 20%, #44f27a 0%, #0ea842 52%, #055e24 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      0 8px 24px rgba(16, 185, 89, 0.35);
+  }
+
+  /* Фиолетовая карточка кейсов (бесплатные / бонусные). */
+  .gr-purple-case {
+    background:
+      radial-gradient(120% 90% at 50% 105%, rgba(185, 45, 255, 0.72), transparent 65%),
+      linear-gradient(180deg, #160c1f 0%, #26103b 62%, #4a1275 100%);
+    border: 1px solid rgba(205, 130, 255, 0.28);
+  }
+
+  .gr-sunburst-gold {
+    background:
+      repeating-conic-gradient(
+        from 12deg at 72% 52%,
+        rgba(255, 240, 150, 0.22) 0deg 10deg,
+        transparent 10deg 24deg
+      ),
+      radial-gradient(circle at 72% 50%, rgba(255, 232, 92, 0.9), transparent 52%),
+      linear-gradient(100deg, #d89b00 0%, #e7ae08 48%, #c98600 100%);
+  }
+
+  .gr-sunburst-pvp {
+    background:
+      repeating-conic-gradient(
+        from 0deg at 68% 48%,
+        rgba(147, 197, 253, 0.16) 0deg 8deg,
+        transparent 8deg 22deg
+      ),
+      radial-gradient(circle at 65% 42%, rgba(99, 102, 241, 0.85), rgba(49, 46, 129, 0.9) 55%, #191836 100%);
+  }
+
+  .gr-sunburst-raid {
+    background:
+      repeating-conic-gradient(
+        from 8deg at 64% 48%,
+        rgba(251, 113, 133, 0.16) 0deg 8deg,
+        transparent 8deg 22deg
+      ),
+      radial-gradient(circle at 68% 42%, rgba(244, 63, 114, 0.8), rgba(136, 19, 64, 0.9) 58%, #260b18 100%);
+  }
+
+  .gr-sunburst-cases {
+    background:
+      repeating-conic-gradient(
+        from 0deg at 52% 45%,
+        rgba(244, 114, 182, 0.18) 0deg 9deg,
+        transparent 9deg 24deg
+      ),
+      radial-gradient(circle at 52% 45%, rgba(217, 70, 239, 0.85), rgba(112, 26, 117, 0.92) 56%, #240c2b 100%);
+  }
+
+  .gr-sunburst-games {
+    background:
+      linear-gradient(rgba(148, 210, 255, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 210, 255, 0.08) 1px, transparent 1px),
+      radial-gradient(circle at 75% 32%, rgba(56, 189, 248, 0.65), rgba(29, 78, 128, 0.9) 58%, #0f1e30 100%);
+    background-size: 22px 22px, 22px 22px, 100% 100%;
   }
 
   /* Золотой CTA: главная кнопка экрана. */
@@ -826,6 +899,40 @@ select {
   color: #9ca3af;
 }
 
+.app .bet-slider__track {
+  position: relative;
+}
+
+.app .bet-slider__ticks {
+  position: relative;
+  height: 8px;
+  margin-top: 6px;
+  pointer-events: none;
+}
+
+.app .bet-slider__tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transform: translateX(-50%);
+  transition:
+    height 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.app .bet-slider__tick--passed {
+  background: rgba(255, 215, 0, 0.55);
+}
+
+.app .bet-slider__tick--active {
+  height: 8px;
+  background: #ffd700;
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.7);
+}
+
 /* ---------- Ползунки ---------- */
 .app .upgrader__range,
 .app .bet-slider__input {
@@ -987,3 +1094,298 @@ select {
   }
 }
 
+
+/* «Слоты»: символы лопаются, новые падают сверху. */
+@keyframes slot-pop {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  35% {
+    transform: scale(1.18);
+    filter: brightness(1.7);
+  }
+  70% {
+    transform: scale(0.72) rotate(-6deg);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.slot-cell-pop {
+  animation: slot-pop 0.6s ease-out;
+}
+
+@keyframes slot-drop {
+  0% {
+    transform: translateY(-70%);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(6%);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-3%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.slot-cell-drop {
+  animation: slot-drop 0.5s cubic-bezier(.2,.8,.3,1) both;
+}
+
+@keyframes slot-reel-tumble {
+  0% {
+    transform: translateY(-28%) scaleY(1.12);
+    filter: blur(1.4px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(28%) scaleY(1.16);
+    filter: blur(1.8px);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-28%) scaleY(1.12);
+    filter: blur(1.4px);
+    opacity: 0.55;
+  }
+}
+
+.slot-cell-spin {
+  animation: slot-reel-tumble 0.22s linear infinite;
+  will-change: transform, filter;
+}
+
+@keyframes slot-win-pop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.slot-win-banner {
+  animation: slot-win-pop 0.45s ease-out;
+}
+
+/* «Айс Арена»: ледяной шарик со следом. */
+.ice-ball {
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(56, 189, 248, 0.55));
+}
+
+.ice-ball__core {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #dbeafe 22%, #7dd3fc 55%, #0284c7 100%);
+  box-shadow:
+    inset -3px -4px 6px rgba(2, 132, 199, 0.55),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.9),
+    0 0 16px rgba(125, 211, 252, 0.9);
+  transition: opacity 0.4s ease;
+}
+
+.ice-ball__trail {
+  position: absolute;
+  right: 72%;
+  top: 50%;
+  width: 30px;
+  height: 8px;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0), rgba(125, 211, 252, 0.65));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* Шайба остановилась: фон шайбы исчезает, остаётся плюс, а зона победителя подсвечивается. */
+.ice-ball--settled .ice-ball__core {
+  opacity: 0;
+}
+
+.ice-zone--winner {
+  filter: brightness(1.45) saturate(1.25);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.9),
+    inset 0 0 26px rgba(255, 255, 255, 0.35),
+    0 0 20px rgba(255, 255, 255, 0.35);
+  z-index: 5;
+}
+
+@keyframes ice-arena-zoom-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.12);
+  }
+}
+
+.ice-arena-zoomed {
+  animation: ice-arena-zoom-pulse 1.6s ease-in-out infinite;
+}
+
+/* «Рейд»: стрелка-указатель и свечение колеса при розыгрыше. */
+.raid-arrow {
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 18px solid #ffffff;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85)) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
+}
+
+@keyframes raid-wheel-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(252, 211, 77, 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(252, 211, 77, 0.55));
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Единая система плавных анимаций GiftRoll ---------- */
+@keyframes gr-page-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gr-card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gr-shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%, 100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes gr-art-drift {
+  0%, 100% {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-4px, -3px, 0);
+  }
+}
+
+@keyframes gr-glow-breathe {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes gr-dial-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gr-page-enter {
+  animation: gr-page-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gr-card-enter {
+  animation: gr-card-in 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gr-card-art {
+  animation: gr-art-drift 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gr-card-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.gr-card-sheen::after {
+  content: '';
+  position: absolute;
+  inset: -10% auto -10% 0;
+  width: 36%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.22),
+    transparent
+  );
+  pointer-events: none;
+  animation: gr-shimmer-sweep 5.2s ease-in-out infinite;
+}
+
+.gr-badge-pulse {
+  animation: gr-glow-breathe 2.2s ease-in-out infinite;
+}
+
+.gr-dial-spin-slow {
+  animation: gr-dial-spin 16s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-page-enter,
+  .gr-card-enter,
+  .gr-card-art,
+  .gr-card-sheen::after,
+  .gr-badge-pulse,
+  .gr-dial-spin-slow {
+    animation: none !important;
+  }
+}
+
+/* Вторичный обсидиановый стиль для вложенных панелей на всех вкладках */
+.app .gr-obsidian-panel {
+  background: linear-gradient(180deg, #1b1b23 0%, #14141a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.raid-wheel-spinning {
+  animation: raid-wheel-glow 0.6s ease-in-out infinite;
+}

@@ -685,11 +685,17 @@ export default function UpgraderPage({
           )}
         </section>
 
-        {/* 2. Шанс */}
-        <section className="glass-card flex flex-col gap-3 p-4">
+        {/* 2. Шанс — тёплое янтарное свечение и точный циферблат как в референсе */}
+        <section
+          className="relative flex flex-col gap-3 overflow-hidden rounded-[26px] border border-amber-200/15 p-4"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 24%, rgba(180,125,40,0.34), rgba(22,18,12,0.96) 66%, #0c0b09 100%)',
+          }}
+        >
           <div className="upgrader__panel-head">
             <span className="upgrader__panel-title">2 · Шанс</span>
-            <span className="upgrader__balance">победа</span>
+            <span className="upgrader__balance">Шанс апгрейда</span>
           </div>
 
           <div className="upgrader__wheel-wrap">
@@ -767,25 +773,35 @@ export default function UpgraderPage({
           </div>
 
           <div className="grid grid-cols-5 gap-1.5">
-            {QUICK_CHANCES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`rounded-xl border py-2 text-[11px] font-extrabold transition ${
-                  chance === value
-                    ? 'border-[#FFD700] bg-[#FFD700] text-black'
-                    : 'border-white/10 bg-white/5 text-gray-300 hover:border-[#FFD700]/50 hover:text-white'
-                }`}
-                aria-pressed={chance === value}
-                disabled={locked || value > dynamicMaxChance || nftBetTooSmall}
-                onClick={() => {
-                  tapFeedback('light')
-                  setChance(Math.min(value, dynamicMaxChance))
-                }}
-              >
-                {value}%
-              </button>
-            ))}
+            {QUICK_CHANCES.map((value) => {
+              const accentClass =
+                value <= 10
+                  ? 'border-white/10'
+                  : value === 25
+                    ? 'border-rose-500/45'
+                    : value === 50
+                      ? 'border-amber-400/50'
+                      : 'border-emerald-400/50'
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className={`rounded-xl border py-2 text-[11px] font-black transition ${
+                    chance === value
+                      ? 'border-white bg-white text-[#15120c] shadow-[0_0_16px_rgba(255,255,255,0.28)]'
+                      : `${accentClass} bg-[#1c1c23] text-gray-200 hover:bg-[#272731]`
+                  }`}
+                  aria-pressed={chance === value}
+                  disabled={locked || value > dynamicMaxChance || nftBetTooSmall}
+                  onClick={() => {
+                    tapFeedback('light')
+                    setChance(Math.min(value, dynamicMaxChance))
+                  }}
+                >
+                  {value}%
+                </button>
+              )
+            })}
           </div>
 
           <div className="upgrader__payout">

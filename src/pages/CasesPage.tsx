@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Gift, KeyRound, Lock, Star, Wallet } from 'lucide-react'
+import { Gift, KeyRound, Lock, Wallet } from 'lucide-react'
 import { checkPromoCode, openPromoCase } from '../api/client'
 import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, PromoOpenResponse } from '../api/types'
 import { tapFeedback } from '../telegram'
@@ -153,163 +153,155 @@ export default function CasesPage({
         {connected ? `Кошелёк: ${walletLabel ?? ''}` : 'Подключить кошелёк'}
       </button>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-4">
         {loading && cases.length === 0 ? (
           <div className="py-16 text-center font-bold text-gray-400">Загрузка кейсов...</div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {/* Бесплатный кейс (ежедневный бонус) — живёт в общем списке кейсов. */}
-            <article
-              role="button"
-              tabIndex={0}
-              aria-disabled={false}
-              onClick={() => {
-                tapFeedback('light')
-                onOpenFreeCase()
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
+          <>
+            {/* Бесплатные кейсы (широкая фиолетовая карточка с 3D-артом и анимацией) */}
+            <div className="gr-card-enter flex flex-col gap-2">
+              <h2 className="m-0 text-[18px] font-black tracking-tight text-white">Бесплатные кейсы</h2>
+              <article
+                role="button"
+                tabIndex={0}
+                aria-disabled={false}
+                onClick={() => {
                   tapFeedback('light')
                   onOpenFreeCase()
-                }
-              }}
-              className={`glass-card group relative flex flex-col items-center gap-2 overflow-hidden p-3.5 text-center transition ${
-                bonus.dailyAvailable
-                  ? 'cursor-pointer border-[#FFD700]/60 shadow-[0_0_26px_rgba(255,215,0,0.22)] hover:scale-[1.02] active:scale-[0.98]'
-                  : 'cursor-pointer border-violet-400/30 opacity-80 hover:opacity-100 active:scale-[0.98]'
-              }`}
-            >
-              <span className="absolute right-2 top-2 rounded-full border border-[#FFD700]/40 bg-[#FFD700]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FFD700]">
-                Бесплатно
-              </span>
-
-              <div className="relative mt-1 flex h-24 w-24 items-center justify-center rounded-2xl border border-[#FFD700]/40 bg-gradient-to-br from-[#FFD700]/20 to-[#FFA500]/10">
-                <Gift
-                  size={42}
-                  className={`text-[#FFD700] transition-transform duration-300 ${
-                    bonus.dailyAvailable ? 'group-hover:scale-110' : ''
-                  }`}
-                />
-              </div>
-
-              <h3 className="m-0 text-[15px] font-extrabold text-white">Бесплатный кейс</h3>
-
-              <div className="flex items-center gap-1 text-sm font-extrabold text-[#FFD700]">
-                {bonus.dailyAvailable ? (
-                  <>0 <Star size={13} fill="currentColor" /></>
-                ) : (
-                  <span className="tabular-nums">{countdown ?? 'Завтра'}</span>
-                )}
-              </div>
-
-              <div
-                className={`mt-1 flex w-full items-center justify-center rounded-xl border py-1.5 text-xs font-bold ${
-                  bonus.dailyAvailable
-                    ? 'border-[#FFD700]/50 bg-[#FFD700]/10 text-[#FFE9A3] group-hover:text-white'
-                    : 'border-white/10 bg-white/5 text-gray-400'
-                }`}
-              >
-                {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Открыть бесплатный кейс'}
-              </div>
-            </article>
-
-            {me?.depositBonusOpened !== true && (
-            <article
-              role="button"
-              tabIndex={isBonusAvailable ? 0 : -1}
-              aria-disabled={!isBonusAvailable}
-              onClick={() => {
-                if (!isBonusAvailable) return
-                tapFeedback('light')
-                onClaimDepositBonus()
-              }}
-              onKeyDown={(event) => {
-                if (!isBonusAvailable || (event.key !== 'Enter' && event.key !== ' ')) return
-                event.preventDefault()
-                tapFeedback('light')
-                onClaimDepositBonus()
-              }}
-              className={`glass-card group relative flex flex-col items-center gap-2 overflow-hidden p-3.5 text-center transition ${
-                !isBonusAvailable
-                  ? 'cursor-not-allowed opacity-55 grayscale'
-                  : 'cursor-pointer border-emerald-400/50 shadow-[0_0_24px_rgba(52,211,153,0.18)] hover:scale-[1.02] active:scale-[0.98]'
-              }`}
-            >
-              <span className="absolute right-2 top-2 rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
-                {isBonusAvailable ? 'Билет доступен' : 'Недоступен'}
-              </span>
-
-              <div className="relative mt-1 flex h-24 w-24 items-center justify-center rounded-2xl border border-emerald-400/40 bg-gradient-to-br from-emerald-400/20 to-emerald-600/10">
-                <span className="text-[42px] leading-none transition-transform duration-300 group-hover:scale-110" aria-hidden="true">
-                  {DEPOSIT_BONUS_CASE.emoji}
-                </span>
-                {!isBonusAvailable && (
-                  <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45">
-                    <Lock size={24} className="text-gray-300" />
-                  </span>
-                )}
-              </div>
-
-              <h3 className="m-0 text-[15px] font-extrabold text-white">Бонусный кейс</h3>
-              <div className="flex items-center gap-1 text-sm font-extrabold text-emerald-300">
-                {isBonusAvailable ? 'Бесплатно' : 'Пополните от 200 ⭐'}
-              </div>
-              <div className="mt-1 flex w-full items-center justify-center rounded-xl border border-emerald-400/50 bg-emerald-400/10 py-1.5 text-xs font-bold text-emerald-200">
-                {isBonusAvailable ? 'Открыть кейс' : 'Пополнить баланс'}
-              </div>
-            </article>
-            )}
-
-            <article className="glass-card relative flex flex-col items-center gap-2 overflow-hidden p-3.5 text-center">
-              <span className="absolute right-2 top-2 rounded-full border border-violet-400/40 bg-violet-400/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-200">
-                По коду
-              </span>
-              <div className="relative mt-1 flex h-24 w-24 items-center justify-center rounded-2xl border border-violet-400/40 bg-gradient-to-br from-violet-400/20 to-indigo-600/10">
-                <KeyRound size={42} className="text-violet-300" />
-              </div>
-              <h3 className="m-0 text-[15px] font-extrabold text-white">Промокод-кейс</h3>
-              <form
-                className="flex w-full flex-col gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (isPromoValid) void handleOpenPromo()
-                  else void handleCheckPromo()
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    tapFeedback('light')
+                    onOpenFreeCase()
+                  }
+                }}
+                className="gr-card-sheen group relative flex cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-[22px] border border-fuchsia-300/35 px-5 py-6 shadow-[0_14px_34px_rgba(124,26,184,0.34)] transition hover:brightness-110 active:scale-[0.985]"
               >
-                <input
-                  value={promoCode}
-                  onChange={(event) => {
-                    setPromoCode(event.target.value)
-                    setIsPromoValid(false)
-                    setPromoError(null)
-                  }}
-                  placeholder="Введите код..."
-                  aria-label="Промокод"
-                  autoCapitalize="characters"
-                  maxLength={64}
-                  className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-center text-sm font-bold uppercase text-white outline-none placeholder:normal-case placeholder:text-gray-500 focus:border-violet-400/60"
+                <img
+                  src="/ui/card-cases.jpg"
+                  alt=""
+                  aria-hidden="true"
+                  className="gr-card-art pointer-events-none absolute inset-0 h-full w-full object-cover"
                 />
-                {isPromoValid ? (
-                  <button
-                    type="submit"
-                    disabled={promoBusy}
-                    className="w-full rounded-xl border border-violet-400/50 bg-violet-500/20 py-2 text-xs font-extrabold text-violet-100 transition hover:bg-violet-500/30 disabled:opacity-50"
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1a0926]/92 via-[#2b0f42]/65 to-transparent" />
+                <div className="relative flex flex-col items-start gap-1.5 text-left">
+                  <span className="gr-badge-pulse rounded-full bg-white px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#1f0d2e] shadow">
+                    {bonus.dailyAvailable ? 'ДОСТУПЕН' : (countdown ?? 'ЗАВТРА')}
+                  </span>
+                  <span className="text-[22px] font-black leading-tight text-white drop-shadow">
+                    Ежедневный кейс
+                  </span>
+                  <span className="text-[11px] font-bold text-purple-100/80">
+                    {bonus.dailyAvailable ? 'Подписка + шеринг' : 'Откроется после таймера'}
+                  </span>
+                </div>
+                <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-black/35 text-amber-300 backdrop-blur-md">
+                  <Gift size={24} />
+                </span>
+              </article>
+            </div>
+
+            {/* Бонусные кейсы */}
+            <div className="flex flex-col gap-2">
+              <h2 className="m-0 text-[18px] font-black tracking-tight text-white">Бонусные кейсы</h2>
+              <div className="grid grid-cols-2 gap-2.5">
+                {me?.depositBonusOpened !== true && (
+                  <article
+                    role="button"
+                    tabIndex={isBonusAvailable ? 0 : -1}
+                    aria-disabled={!isBonusAvailable}
+                    onClick={() => {
+                      if (!isBonusAvailable) return
+                      tapFeedback('light')
+                      onClaimDepositBonus()
+                    }}
+                    onKeyDown={(event) => {
+                      if (!isBonusAvailable || (event.key !== 'Enter' && event.key !== ' ')) return
+                      event.preventDefault()
+                      tapFeedback('light')
+                      onClaimDepositBonus()
+                    }}
+                    className={`gr-purple-case group relative flex flex-col items-center justify-between gap-2 overflow-hidden rounded-[20px] p-3.5 text-center transition ${
+                      !isBonusAvailable
+                        ? 'cursor-not-allowed opacity-70'
+                        : 'cursor-pointer shadow-[0_10px_28px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-[0.98]'
+                    }`}
                   >
-                    {promoBusy ? 'Открываем…' : 'Открыть кейс'}
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={!promoCode.trim() || promoBusy}
-                    className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-bold text-gray-200 transition hover:border-violet-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {promoBusy ? 'Проверяем…' : 'Проверить'}
-                  </button>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300">
+                      {isBonusAvailable ? 'BONUS' : 'ДЕПОЗИТ 200 ⭐'}
+                    </span>
+                    <div className="relative flex h-16 w-16 items-center justify-center">
+                      <span className="text-[46px] leading-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)] transition-transform duration-300 group-hover:scale-110" aria-hidden="true">
+                        {DEPOSIT_BONUS_CASE.emoji}
+                      </span>
+                      {!isBonusAvailable && (
+                        <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 ring-1 ring-white/15">
+                          <Lock size={12} className="text-gray-200" />
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="m-0 text-[11px] font-black uppercase tracking-wide text-white">
+                      {isBonusAvailable ? 'ЗАБРАТЬ БОНУС' : 'ДЕПОЗИТ 200 ⭐'}
+                    </h3>
+                  </article>
                 )}
-              </form>
-              {promoError && <p className="m-0 text-xs font-semibold text-red-300">{promoError}</p>}
-            </article>
+
+                <article className="gr-purple-case relative flex flex-col items-center justify-between gap-2 overflow-hidden rounded-[20px] p-3.5 text-center">
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-violet-200">
+                    ПРОМОКОД
+                  </span>
+                  <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/20">
+                    <KeyRound size={26} className="text-violet-200" />
+                  </div>
+                  <form
+                    className="flex w-full flex-col gap-1.5"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (isPromoValid) void handleOpenPromo()
+                      else void handleCheckPromo()
+                    }}
+                  >
+                    <input
+                      value={promoCode}
+                      onChange={(event) => {
+                        setPromoCode(event.target.value)
+                        setIsPromoValid(false)
+                        setPromoError(null)
+                      }}
+                      placeholder="Код..."
+                      aria-label="Промокод"
+                      autoCapitalize="characters"
+                      maxLength={64}
+                      className="w-full rounded-xl border border-white/15 bg-black/40 px-2 py-1.5 text-center text-xs font-bold uppercase text-white outline-none placeholder:normal-case placeholder:text-purple-200/50 focus:border-purple-300"
+                    />
+                    {isPromoValid ? (
+                      <button
+                        type="submit"
+                        disabled={promoBusy}
+                        className="w-full rounded-xl bg-white py-1.5 text-[11px] font-black uppercase text-[#1c0c2b] transition hover:brightness-95 disabled:opacity-50"
+                      >
+                        {promoBusy ? 'Открываем…' : 'Открыть'}
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={!promoCode.trim() || promoBusy}
+                        className="w-full rounded-xl bg-white/15 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {promoBusy ? '…' : 'Проверить'}
+                      </button>
+                    )}
+                  </form>
+                  {promoError && <p className="m-0 text-[10px] font-semibold text-rose-200">{promoError}</p>}
+                </article>
+              </div>
+            </div>
+
+            {/* Основные кейсы */}
+            <div className="flex flex-col gap-2">
+              <h2 className="m-0 text-[18px] font-black tracking-tight text-white">Кейсы</h2>
+              <div className="grid grid-cols-2 gap-3">
 
             {displayCases.map((caseItem) => {
               const isHot = caseItem.price === hottestPrice && hottestPrice > 0
@@ -336,10 +328,10 @@ export default function CasesPage({
                       onOpenCase(caseItem)
                     }
                   }}
-                  className={`glass-card glass-card--hover group relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden p-3.5 text-center transition hover:scale-[1.02] active:scale-[0.98] ${
+                  className={`gr-purple-case group relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-[20px] p-3.5 text-center transition hover:scale-[1.02] active:scale-[0.98] ${
                     isWinter
-                      ? 'border-sky-300/45 shadow-[0_0_24px_rgba(125,211,252,0.14)]'
-                      : isHot ? 'border-[#FFD700]/40 shadow-[0_0_24px_rgba(255,215,0,0.12)]' : ''
+                      ? 'border-sky-300/45 shadow-[0_0_24px_rgba(125,211,252,0.16)]'
+                      : isHot ? 'border-[#FFD700]/45 shadow-[0_0_24px_rgba(255,215,0,0.16)]' : ''
                   }`}
                 >
                   {isNew && (
@@ -393,7 +385,9 @@ export default function CasesPage({
                 </article>
               )
             })}
-          </div>
+              </div>
+            </div>
+          </>
         )}
       </section>
 

@@ -21,6 +21,7 @@ const joinSchema = z.object({
     .finite('stars must be finite')
     .positive('stars must be positive'),
   currency: z.enum(['STARS', 'GRAMS', 'CRYPTO']).default('STARS'),
+  game: z.enum(['pvp', 'ice']).default('pvp'),
 })
 
 const addBetSchema = z.object({
@@ -55,9 +56,11 @@ export const pvpRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       try {
-        const rawCurrency = (request.query as { currency?: unknown } | undefined)?.currency
+        const query = request.query as { currency?: unknown; game?: unknown } | undefined
+        const rawCurrency = query?.currency
         const currency = rawCurrency === 'GRAMS' || rawCurrency === 'CRYPTO' ? rawCurrency : 'STARS'
-        return await getCurrentRound(user.id, currency)
+        const game = query?.game === 'ice' ? 'ice' : 'pvp'
+        return await getCurrentRound(user.id, currency, game)
       } catch (err) {
         return sendGameError(reply, err)
       }
@@ -88,6 +91,7 @@ export const pvpRoutes: FastifyPluginAsync = async (fastify) => {
           displayName(user),
           parsed.data.stars,
           parsed.data.currency,
+          parsed.data.game,
         )
       } catch (err) {
         return sendGameError(reply, err)

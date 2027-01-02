@@ -4,7 +4,7 @@ import {
   useTonConnectUI,
   useTonWallet,
 } from '@tonconnect/ui-react'
-import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Snowflake, Star, Target, Trophy, User } from 'lucide-react'
+import { ArrowDown, ArrowUp, Backpack, ChevronDown, Gamepad2, LifeBuoy, Plus, Shield, Star, Target, Trophy, User } from 'lucide-react'
 import type { CaseItem, DailyBonusPrize, GameCurrency, MeResponse, Prize, TransactionEntry } from './api/types'
 import { connectMarketPriceStream } from './api/marketPrices'
 import {
@@ -34,6 +34,7 @@ import DailyBonusModal from './components/DailyBonusModal'
 import FreeCaseModal from './components/FreeCaseModal'
 import DailyBonusPromo from './components/DailyBonusPromo'
 import CurrencyIcon from './components/CurrencyIcon'
+import { NavSnowEdge } from './components/SnowCap'
 import { DEPOSIT_BONUS_CASE } from './data/cases'
 import LiveFeed from './components/LiveFeed'
 import GamesPage from './pages/GamesPage'
@@ -577,7 +578,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] font-sans text-white">
+    <div className="min-h-screen bg-[#0B0B0F] font-sans text-white">
       {/* Прелоадер: живёт поверх всего, пока грузятся getMe/getCases, и плавно уходит. */}
       <div
         className={`app-preloader-overlay${loading ? '' : ' app-preloader--hidden'}`}
@@ -598,7 +599,7 @@ function App() {
           <span className="app-preloader__spinner" aria-hidden="true" />
         </div>
       </div>
-      <div className={`relative mx-auto min-h-screen max-w-[430px] overflow-x-hidden bg-[#0B0C10] bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(138,43,226,0.2),transparent_65%)] shadow-[0_0_80px_rgba(138,43,226,0.18)]${winterThemeActive ? ' winter-shell' : ''}`}>
+      <div className={`relative mx-auto min-h-screen max-w-[430px] overflow-x-hidden bg-[#0B0B0F] bg-[radial-gradient(110%_48%_at_50%_-12%,rgba(255,255,255,0.06),transparent_62%)] shadow-[0_0_80px_rgba(0,0,0,0.65)]${winterThemeActive ? ' winter-shell' : ''}`}>
         {winterThemeActive && (
           <div className="winter-effects" aria-hidden="true">
             {WINTER_SNOWFLAKES.map((flake, index) => (
@@ -647,7 +648,7 @@ function App() {
         </div>
       )}
 
-      <header className="glass-card relative z-50 flex items-center gap-3 px-3 py-2.5">
+      <header className="relative z-50 flex items-center gap-3 rounded-3xl border border-white/[0.07] bg-[#16161d]/95 px-3 py-2.5 backdrop-blur-md">
         {loading && !me ? (
           <div className="text-sm font-bold text-gray-400">Загрузка профиля...</div>
         ) : !me ? (
@@ -693,11 +694,11 @@ function App() {
               </button>
               <button
                 type="button"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-r from-[#FFD700] to-[#FFA500] text-[#1a1400] shadow-gold"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#18C958] text-white shadow-[0_0_16px_rgba(24,201,88,0.45)] transition active:scale-95"
                 onClick={openDeposit}
                 title="Пополнить баланс"
               >
-                <Plus size={14} strokeWidth={3} />
+                <Plus size={15} strokeWidth={3} />
               </button>
               {showCurrencyMenu && (
                 <div
@@ -760,6 +761,7 @@ function App() {
       <LiveFeed />
 
       <main className="app__main">
+        <div key={tab} className="gr-page-enter flex flex-col gap-4">
         {me?.isBetaMode && (
           <div
             className="mb-3 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-center text-xs font-semibold text-violet-200"
@@ -810,6 +812,7 @@ function App() {
               void refreshMe()
             }}
             onOpenTournament={() => handleTab('tournament')}
+            onOpenDeposit={openDeposit}
           />
         )}
 
@@ -1040,12 +1043,14 @@ function App() {
             onBack={closeDeposit}
           />
         )}
+        </div>
       </main>
 
       <nav
-        className="fixed bottom-[calc(8px+env(safe-area-inset-bottom))] left-1/2 z-[900] flex w-[calc(100%-16px)] max-w-[414px] -translate-x-1/2 items-stretch gap-0.5 rounded-[26px] border border-white/10 bg-[#17131f]/95 px-1.5 py-2 shadow-[0_12px_38px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+        className="fixed bottom-[calc(8px+env(safe-area-inset-bottom))] left-1/2 z-[900] flex w-[calc(100%-16px)] max-w-[414px] -translate-x-1/2 items-stretch gap-1 rounded-[24px] border border-white/[0.08] bg-[#15151b]/95 px-1.5 py-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl"
         aria-label="Навигация"
       >
+        {winterThemeActive && <NavSnowEdge />}
         {TABS.filter((item) => item.id !== 'admin' || me?.isAdmin === true).map((item) => {
           const Icon = item.icon
           const active = tab === item.id
@@ -1054,19 +1059,27 @@ function App() {
             <button
               key={item.id}
               type="button"
-              className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-0.5 text-[9px] font-extrabold tracking-tight transition-colors duration-150 ${active ? 'text-white' : 'text-gray-400 hover:text-gray-100'}`}
+              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[18px] px-1 py-2 text-[9.5px] font-bold tracking-tight transition-all duration-150 ${
+                active ? 'text-white' : 'text-[#8e909c] hover:text-gray-200'
+              }`}
               aria-current={active ? 'page' : undefined}
               onClick={() => handleTab(item.id)}
             >
-              <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${active ? '-translate-y-1.5 scale-105 bg-gradient-to-br from-[#FFE866] via-[#FFD700] to-[#FFA500] text-[#1a1400] shadow-[0_4px_18px_rgba(255,190,0,0.45)] ring-1 ring-white/25' : isTournament ? 'text-sky-200' : 'text-gray-400'}`}>
-                <Icon size={19} strokeWidth={active ? 2.5 : 2} />
+              <span
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+                  active
+                    ? '-translate-y-1.5 scale-105 bg-gradient-to-br from-[#FFE866] via-[#FFD700] to-[#FFA500] text-[#1a1400] shadow-[0_4px_18px_rgba(255,190,0,0.45)] ring-1 ring-white/25'
+                    : isTournament
+                      ? 'text-sky-200'
+                      : 'text-[#8e909c]'
+                }`}
+              >
+                <Icon size={19} strokeWidth={active ? 2.5 : 1.9} />
                 {isTournament && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#17131f] bg-[#8A2BE2] text-white shadow-[0_0_10px_rgba(138,43,226,0.55)]">
-                    <Snowflake size={9} />
-                  </span>
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-[#15151b]" />
                 )}
               </span>
-              <span className={`block max-w-full truncate leading-none ${active ? 'text-white' : isTournament ? 'text-sky-200/80' : 'text-gray-400'}`}>
+              <span className={`block max-w-full truncate leading-none ${active ? 'text-white' : isTournament ? 'text-sky-200/80' : 'text-[#8e909c]'}`}>
                 {item.label}
               </span>
             </button>

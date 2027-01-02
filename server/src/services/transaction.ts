@@ -18,6 +18,9 @@ export type TransactionType =
   | 'REFERRAL'
   | 'TASK_REWARD'
   | 'WINTER_TOURNAMENT'
+  | 'SLOTS'
+  | 'RAID'
+  | 'ICE_ARENA'
 
 /**
  * Пишет запись в историю операций пользователя.

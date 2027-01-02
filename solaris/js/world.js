@@ -265,12 +265,12 @@ export class WorldData {
           }
         }
 
-        // Smooth edge sink so archipelago floats cleanly in open sea
-        const edgeDist = Math.max(Math.abs(x), Math.abs(z)) / WORLD_HALF;
-        h = lerp(h, -9.5, smoothstep(0.76, 0.98, edgeDist));
+        // Smooth radial circular edge sink so seabed vanishes seamlessly into deep ocean (zero square seam!)
+        const edgeDist = Math.hypot(x, z) / WORLD_HALF;
+        h = lerp(h, -15.5, smoothstep(0.60, 0.94, edgeDist));
 
         const i = this.idx(ix, iz);
-        this.heights[i] = clamp(h, -11.5, 29.0);
+        this.heights[i] = clamp(h, -15.5, 29.0);
         this.heats[i] = heat;
 
         if (this.heights[i] > maxH) {

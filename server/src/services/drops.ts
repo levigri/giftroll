@@ -11,7 +11,7 @@ export type DropItemType = 'NFT' | 'STARS'
 export interface LogDropParams {
   userId: bigint
   username?: string | null
-  eventType: 'case' | 'upgrader'
+  eventType: 'case' | 'upgrader' | 'raid' | 'slots'
   itemName: string
   itemType?: DropItemType | null
   itemEmoji?: string | null
@@ -54,7 +54,7 @@ export async function getFeed(limit = 30): Promise<DropEvent[]> {
     : await prisma.dropEvent.findMany({
         where: {
           userId: env.ADMIN_ID,
-          OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
+          OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }, { eventType: 'raid' }, { eventType: 'slots' }],
         },
         orderBy: { createdAt: 'desc' },
         take: 2,
@@ -62,7 +62,7 @@ export async function getFeed(limit = 30): Promise<DropEvent[]> {
       })
 
   const where = {
-    OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }],
+    OR: [{ itemType: 'NFT' }, { eventType: 'upgrader' }, { eventType: 'raid' }, { eventType: 'slots' }],
     ...(env.ADMIN_ID !== undefined
       ? { NOT: { userId: env.ADMIN_ID, id: { in: latestAdminDrops.map((drop) => drop.id) } } }
       : {}),
